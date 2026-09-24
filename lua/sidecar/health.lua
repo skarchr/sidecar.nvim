@@ -1,0 +1,136 @@
+--- Run `:checkhealth sidecar` to validate the user's configuration and environment.
+
+local M = {}
+
+local _PROVIDERS = { quickfix = true, trouble = true, snacks = true }
+
+--- Check that `value` is a whole number of at least `minimum`.
+---
+---@param value any The value to check.
+---@param minimum integer The smallest allowed value.
+---@return boolean # True if `value` is valid.
+local function _is_integer_at_least(value, minimum)
+    return type(value) == "number" and value == math.floor(value) and value >= minimum
+end
+
+--- Check `data` for mistakes.
+---
+---@param data table The resolved configuration to inspect.
+---@return string[] # Every issue found. Empty means the configuration is valid.
+function M.get_issues(data)
+    local issues = {}
+
+    local function add(name, value, expected)
+        table.insert(issues, string.format("%s: expected %s, got %s.", name, expected, vim.inspect(value)))
+    end
+
+    local provider = data.checklist.provider
+
+    if not _PROVIDERS[provider] then
+        add("checklist.provider", provider, '"quickfix", "trouble", or "snacks"')
+    end
+
+    if type(data.checklist.snacks) ~= "table" then
+        add("checklist.snacks", data.checklist.snacks, "a table of snacks picker options")
+    end
+
+    if not _is_integer_at_least(data.diff.debounce_ms, 0) then
+        add("diff.debounce_ms", data.diff.debounce_ms, "an integer >= 0")
+    end
+
+    local border = data.comment.border
+
+    if type(border) ~= "string" and type(border) ~= "table" then
+        add("comment.border", border, "a string or a list of strings")
+    end
+
+    if not _is_integer_at_least(data.comment.width, 20) then
+        add("comment.width", data.comment.width, "an integer >= 20")
+    end
+
+    if not _is_integer_at_least(data.comment.height, 1) then
+        add("comment.height", data.comment.height, "an integer >= 1")
+    end
+
+    local sign = data.comment.sign
+
+    if sign ~= false and (type(sign) ~= "string" or not vim.list_contains({ 1, 2 }, vim.fn.strdisplaywidth(sign))) then
+        add("comment.sign", sign, "false or a string 1 or 2 cells wide")
+    end
+
+    local header = data.export.header
+
+    if type(header) ~= "table" then
+        add("export.header", header, "a table with review and notes strings")
+    else
+        for _, lens in ipairs({ "review", "notes" }) do
+            if type(header[lens]) ~= "string" then
+                add("export.header." .. lens, header[lens], "a string")
+            end
+        end
+    end
+
+    if type(data.export.include_snippet) ~= "boolean" then
+        add("export.include_snippet", data.export.include_snippet, "a boolean")
+    end
+
+    local register = data.export.register
+
+    if type(register) ~= "string" or vim.fn.strchars(register) ~= 1 then
+        add("export.register", register, 'a register name, like "+" or "a"')
+    end
+
+    return issues
+end
+
+--- Report the health of `sidecar` to `:checkhealth`.
+function M.check()
+    vim.health.start("sidecar environment")
+
+    if vim.fn.has("nvim-0.10") == 1 then
+        vim.health.ok("Neovim 0.10 or newer.")
+    else
+        vim.health.error("sidecar needs Neovim 0.10 or newer.")
+    end
+
+    if vim.fn.executable("git") == 1 then
+        vim.health.ok('"git" is installed.')
+    else
+        vim.health.error('"git" is not on your PATH. sidecar cannot find changed files without it.')
+    end
+
+    vim.health.start("sidecar configuration")
+
+    local configuration = require("sidecar._core.configuration")
+    configuration.initialize_data_if_needed()
+
+    if configuration.DATA.checklist.provider == "trouble" then
+        if not vim.tbl_isempty(vim.api.nvim_get_runtime_file("lua/trouble/init.lua", false)) then
+            vim.health.ok("folke/trouble.nvim is installed.")
+        else
+            vim.health.error('checklist.provider is "trouble" but folke/trouble.nvim is not installed.')
+        end
+    end
+
+    if configuration.DATA.checklist.provider == "snacks" then
+        if not vim.tbl_isempty(vim.api.nvim_get_runtime_file("lua/snacks/picker/init.lua", false)) then
+            vim.health.ok("folke/snacks.nvim is installed.")
+        else
+            vim.health.error('checklist.provider is "snacks" but folke/snacks.nvim is not installed.')
+        end
+    end
+
+    local issues = M.get_issues(configuration.DATA)
+
+    if vim.tbl_isempty(issues) then
+        vim.health.ok("Your configuration is valid.")
+
+        return
+    end
+
+    for _, issue in ipairs(issues) do
+        vim.health.error(issue)
+    end
+end
+
+return M

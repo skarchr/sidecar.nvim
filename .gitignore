@@ -1,0 +1,4 @@
+.dependencies/
+luacov.*.out
+luacov-html/
+doc/tags

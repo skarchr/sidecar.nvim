@@ -1,0 +1,152 @@
+--- Make sure a review session steps through unreviewed files with their diffs shown.
+
+local checklist = require("sidecar._commands.checklist.runner")
+local configuration = require("sidecar._core.configuration")
+local diff = require("sidecar._commands.diff.runner")
+local repo = require("helpers.repo")
+
+local _ORIGINAL_NOTIFY = vim.notify
+
+--- Get the current file relative to the repository root.
+---
+---@param root string The repository root.
+---@return string # The relative path.
+local function _current_file(root)
+    return (vim.api.nvim_buf_get_name(0):gsub("^" .. vim.pesc(root) .. "/", ""))
+end
+
+describe("review session", function()
+    local root
+    local messages
+
+    before_each(function()
+        configuration.reset()
+        vim.g.sidecar_configuration = nil
+        checklist.reset()
+        messages = repo.capture_notifications()
+        root = repo.create({ ["a.lua"] = { "a" }, ["b.lua"] = { "b" }, ["c.lua"] = { "c" } })
+        repo.write(root, "a.lua", { "A" })
+        repo.write(root, "b.lua", { "B" })
+    end)
+
+    after_each(function()
+        pcall(require("sidecar").done)
+        vim.notify = _ORIGINAL_NOTIFY
+        repo.remove(root)
+    end)
+
+    it("reports next without a review", function()
+        vim.cmd("Sidecar next")
+
+        assert.same(
+            { message = "Sidecar: No review in progress. Run :Sidecar review.", level = vim.log.levels.ERROR },
+            messages[1]
+        )
+    end)
+
+    it("opens the first file with its diff shown", function()
+        vim.cmd("Sidecar review")
+
+        vim.cmd("Sidecar next")
+
+        assert.equal("a.lua", _current_file(root))
+        assert.is_true(diff.is_enabled(vim.api.nvim_get_current_buf()))
+    end)
+
+    it("marks the current file reviewed and moves to the next unreviewed file", function()
+        require("sidecar").review()
+        require("sidecar").next()
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarNext)"), "x", false)
+
+        assert.equal("b.lua", _current_file(root))
+        assert.same(
+            { "[x] modified", "[ ] modified" },
+            vim.tbl_map(function(item)
+                return item.text
+            end, vim.fn.getqflist())
+        )
+    end)
+
+    it("says when every file is reviewed", function()
+        require("sidecar").review()
+        require("sidecar").next()
+        require("sidecar").next()
+
+        require("sidecar").next()
+
+        assert.same(
+            { message = "Sidecar: All 2 files are reviewed.", level = vim.log.levels.INFO },
+            messages[#messages]
+        )
+    end)
+
+    it("wraps around to unreviewed files earlier in the list", function()
+        require("sidecar").review()
+        vim.cmd.wincmd("p")
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+
+        require("sidecar").next()
+
+        assert.equal("a.lua", _current_file(root))
+        assert.same(
+            { "[ ] modified", "[x] modified" },
+            vim.tbl_map(function(item)
+                return item.text
+            end, vim.fn.getqflist())
+        )
+    end)
+
+    it("goes to the previous file, reviewed or not", function()
+        require("sidecar").review()
+        require("sidecar").next()
+        require("sidecar").next()
+
+        vim.cmd("Sidecar prev")
+
+        assert.equal("a.lua", _current_file(root))
+    end)
+
+    it("reports checklist without a review", function()
+        vim.cmd("Sidecar checklist")
+
+        assert.same(
+            { message = "Sidecar: No review in progress. Run :Sidecar review.", level = vim.log.levels.ERROR },
+            messages[1]
+        )
+    end)
+
+    it("shows the checklist again after it was closed and replaced", function()
+        require("sidecar").review()
+        vim.cmd.cclose()
+        vim.fn.setqflist({}, " ", { title = "Other", items = { { filename = "x.lua", lnum = 1, text = "x" } } })
+
+        vim.cmd("Sidecar checklist")
+
+        assert.equal(checklist.list_id(), vim.fn.getqflist({ id = 0 }).id)
+        assert.is_true(vim.fn.getqflist({ winid = 0 }).winid ~= 0)
+    end)
+
+    it("shows the checklist again from the <Plug> mapping", function()
+        require("sidecar").review()
+        vim.cmd.cclose()
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarChecklist)"), "x", false)
+
+        assert.is_true(vim.fn.getqflist({ winid = 0 }).winid ~= 0)
+        assert.equal("Sidecar review", vim.fn.getqflist({ title = 0 }).title)
+    end)
+
+    it("hides every diff when the review ends", function()
+        require("sidecar").review()
+        require("sidecar").next()
+        local bufnr = vim.api.nvim_get_current_buf()
+
+        vim.cmd("Sidecar done")
+
+        assert.is_false(diff.is_enabled(bufnr))
+        assert.same({}, vim.api.nvim_buf_get_extmarks(bufnr, diff.NAMESPACE, 0, -1, {}))
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        assert.is_false(diff.is_enabled(vim.api.nvim_get_current_buf()))
+    end)
+end)

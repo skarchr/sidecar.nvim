@@ -1,0 +1,254 @@
+--- Run `git` and parse its output.
+---
+--- Every function returns its result, or `nil` and an error message that
+--- names the failing command.
+
+local M = {}
+
+--- Run `git` with `arguments` in `cwd`.
+---
+---@param arguments string[] The arguments after `git`.
+---@param cwd string The directory to run in.
+---@return vim.SystemCompleted? # The finished process, or nil if it could not start.
+---@return string? # The error message when git could not start.
+local function _run(arguments, cwd)
+    local command = vim.list_extend({ "git" }, arguments)
+    local ok, result = pcall(function()
+        return vim.system(command, { cwd = cwd, text = true }):wait()
+    end)
+
+    if not ok then
+        return nil, string.format('Could not run "%s" in "%s": %s', table.concat(command, " "), cwd, result)
+    end
+
+    return result, nil
+end
+
+--- Run `git` and return its output, or an error if it exits with a failure.
+---
+---@param arguments string[] The arguments after `git`.
+---@param cwd string The directory to run in.
+---@return string? # The standard output.
+---@return string? # The error message.
+local function _output(arguments, cwd)
+    local result, message = _run(arguments, cwd)
+
+    if not result then
+        return nil, message
+    end
+
+    if result.code ~= 0 then
+        return nil, string.format('"git %s" failed: %s', table.concat(arguments, " "), vim.trim(result.stderr or ""))
+    end
+
+    return result.stdout or "", nil
+end
+
+--- Split `text` into lines the same way a buffer stores them.
+---
+---@param text string The file contents.
+---@return string[] # One entry per line, without the final empty line.
+function M.split_lines(text)
+    local lines = vim.split(text, "\n", { plain = true })
+
+    if lines[#lines] == "" then
+        table.remove(lines)
+    end
+
+    return lines
+end
+
+--- Find the top directory of the repository that contains `cwd`.
+---
+---@param cwd string A directory inside the repository.
+---@return string? # The absolute repository root.
+---@return string? # The error message.
+function M.root(cwd)
+    local output, message = _output({ "rev-parse", "--show-toplevel" }, cwd)
+
+    if not output then
+        return nil, message
+    end
+
+    return vim.trim(output), nil
+end
+
+--- Find the `.git` directory of the repository that contains `cwd`.
+---
+--- For a worktree this is the worktree's own git directory.
+---
+---@param cwd string A directory inside the repository.
+---@return string? # The absolute git directory.
+---@return string? # The error message.
+function M.git_dir(cwd)
+    local output, message = _output({ "rev-parse", "--absolute-git-dir" }, cwd)
+
+    if not output then
+        return nil, message
+    end
+
+    return vim.trim(output), nil
+end
+
+--- Find the repository that holds `path` and the path relative to its root.
+---
+---@param path string An absolute file path. The file does not need to exist.
+---@return string? # The repository root.
+---@return string? # `path` relative to the root, or an error message if the root was not found.
+function M.locate(path)
+    local directory = vim.fs.dirname(path)
+    local real_directory = vim.uv.fs_realpath(directory)
+
+    if not real_directory then
+        return nil, string.format('The directory "%s" does not exist.', directory)
+    end
+
+    local root, message = M.root(real_directory)
+
+    if not root then
+        return nil, message
+    end
+
+    local real_path = vim.fs.joinpath(real_directory, vim.fs.basename(path))
+
+    if not vim.startswith(real_path, root .. "/") then
+        return nil, string.format('"%s" is not inside the repository "%s".', path, root)
+    end
+
+    return root, real_path:sub(#root + 2)
+end
+
+--- Get the commit hash of HEAD.
+---
+---@param root string The repository root.
+---@return string? # The hash, or nil if the repository has no commits yet.
+function M.head_sha(root)
+    local output = _output({ "rev-parse", "--verify", "--quiet", "HEAD" }, root)
+
+    if not output or output == "" then
+        return nil
+    end
+
+    return vim.trim(output)
+end
+
+--- Read the HEAD version of a file.
+---
+---@param root string The repository root.
+---@param path string The path relative to `root`.
+---@return string[]? # The lines of the file, or nil if the file is not in HEAD.
+---@return string? # The error message if git failed.
+function M.show_head(root, path)
+    local blob = _output({ "rev-parse", "--verify", "--quiet", "HEAD:" .. path }, root)
+
+    if not blob or blob == "" then
+        return nil, nil
+    end
+
+    local output, message = _output({ "cat-file", "blob", vim.trim(blob) }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    return M.split_lines(output), nil
+end
+
+--- Compute the git content hash of files in the working tree.
+---
+---@param root string The repository root.
+---@param paths string[] Paths relative to `root`.
+---@return table<string, string>? # Each path mapped to its hash.
+---@return string? # The error message.
+function M.hash_objects(root, paths)
+    if vim.tbl_isempty(paths) then
+        return {}, nil
+    end
+
+    local output, message = _output(vim.list_extend({ "hash-object", "--" }, paths), root)
+
+    if not output then
+        return nil, message
+    end
+
+    local hashes = {}
+
+    for index, hash in ipairs(M.split_lines(output)) do
+        hashes[paths[index]] = hash
+    end
+
+    return hashes, nil
+end
+
+--- Convert a two-letter `git status --porcelain` code into a status name.
+---
+---@param code string The two status letters, e.g. `" M"` or `"??"`.
+---@return sidecar.FileStatus # The status.
+local function _get_status(code)
+    if code == "??" then
+        return "untracked"
+    end
+
+    if code:find("D", 1, true) then
+        return "deleted"
+    end
+
+    if code:find("R", 1, true) then
+        return "renamed"
+    end
+
+    if code:find("[AC]") then
+        return "added"
+    end
+
+    return "modified"
+end
+
+--- Parse the output of `git status --porcelain=v1 -z`.
+---
+---@param output string The raw output.
+---@return sidecar.ChangedFile[] # The changed files in the order git printed them.
+function M.parse_status(output)
+    local fields = vim.split(output, "\0", { plain = true })
+    local files = {}
+    local index = 1
+
+    while index <= #fields do
+        local field = fields[index]
+
+        if field ~= "" then
+            local status = _get_status(field:sub(1, 2))
+            ---@type sidecar.ChangedFile
+            local file = { path = field:sub(4), status = status }
+
+            if field:sub(1, 2):find("[RC]") then
+                -- Renames and copies are followed by the old path.
+                index = index + 1
+                file.old_path = fields[index]
+            end
+
+            table.insert(files, file)
+        end
+
+        index = index + 1
+    end
+
+    return files
+end
+
+--- List every changed, added, deleted, and untracked file compared to HEAD.
+---
+---@param root string The repository root.
+---@return sidecar.ChangedFile[]? # The changed files.
+---@return string? # The error message.
+function M.status(root)
+    local output, message = _output({ "status", "--porcelain=v1", "-z", "--untracked-files=all" }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    return M.parse_status(output), nil
+end
+
+return M

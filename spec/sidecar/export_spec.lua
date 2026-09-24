@@ -1,0 +1,152 @@
+--- Make sure comments are exported as text an AI agent can act on.
+
+local configuration = require("sidecar._core.configuration")
+local repo = require("helpers.repo")
+
+local _ORIGINAL_NOTIFY = vim.notify
+
+--- Write a comment through the public API.
+---
+---@param range sidecar.CommentRange The commented code.
+---@param lines string[] The comment text.
+local function _add_comment(range, lines)
+    require("sidecar").comment(range)
+    vim.cmd.stopinsert()
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+    vim.cmd.write()
+end
+
+describe("export", function()
+    local root
+    local messages
+
+    before_each(function()
+        configuration.reset()
+        vim.g.sidecar_configuration = { export = { register = "a" } }
+        messages = repo.capture_notifications()
+        root = repo.create({
+            ["b.lua"] = { "local x = 1", "local y = 2", "return x + y" },
+            ["a.lua"] = { "return 1" },
+        })
+        vim.fn.setreg("a", "")
+    end)
+
+    after_each(function()
+        pcall(require("sidecar").done)
+        vim.notify = _ORIGINAL_NOTIFY
+        vim.g.sidecar_configuration = nil
+        repo.remove(root)
+    end)
+
+    it("copies numbered, self-contained comments sorted by file and line", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        _add_comment({ first_line = 3, last_line = 3, column = 1 }, { "Missing nil check." })
+        _add_comment({ first_line = 1, last_line = 2, column = 7 }, { "Rename these.", "", "They are unclear." })
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
+
+        vim.cmd("Sidecar export")
+
+        local expected = {
+            "Notes on things to improve:",
+            "",
+            "1. a.lua:1",
+            "   Why 1?",
+            "2. b.lua:1-2 (col 7)",
+            "   Rename these.",
+            "",
+            "   They are unclear.",
+            "3. b.lua:3",
+            "   Missing nil check.",
+        }
+        assert.equal(table.concat(expected, "\n") .. "\n", vim.fn.getreg("a"))
+        assert.same(expected, vim.fn.readfile(root .. "/.git/sidecar/review.md"))
+        assert.equal(vim.log.levels.INFO, messages[#messages].level)
+        assert.matches("Exported 3 comments from 2 files as notes to register a", messages[#messages].message)
+    end)
+
+    it("uses the review header while a review session is running", function()
+        repo.write(root, "a.lua", { "return 2" })
+        require("sidecar").review()
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 2?" })
+
+        vim.cmd("Sidecar export")
+
+        assert.equal("Please address these review comments:", vim.split(vim.fn.getreg("a"), "\n")[1])
+        assert.matches("as review to register a", messages[#messages].message)
+    end)
+
+    it("uses the lens given as an argument", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
+
+        vim.cmd("Sidecar export review")
+        assert.equal("Please address these review comments:", vim.split(vim.fn.getreg("a"), "\n")[1])
+
+        require("sidecar").export("notes")
+        assert.equal("Notes on things to improve:", vim.split(vim.fn.getreg("a"), "\n")[1])
+    end)
+
+    it("uses the headers from the configuration", function()
+        require("sidecar").setup({ export = { register = "a", header = { review = "Fix:", notes = "Later:" } } })
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
+
+        require("sidecar").export()
+        assert.equal("Later:", vim.split(vim.fn.getreg("a"), "\n")[1])
+
+        require("sidecar").export("review")
+        assert.equal("Fix:", vim.split(vim.fn.getreg("a"), "\n")[1])
+    end)
+
+    it("reports an unknown lens", function()
+        vim.cmd("Sidecar export draft")
+        require("sidecar").export("draft")
+
+        assert.same({
+            { message = 'Sidecar export: Unknown argument "draft".', level = vim.log.levels.ERROR },
+            {
+                message = 'Sidecar export: Unknown lens "draft". Expected "review" or "notes".',
+                level = vim.log.levels.ERROR,
+            },
+        }, messages)
+    end)
+
+    it("adds the commented code when include_snippet is on", function()
+        require("sidecar").setup({ export = { register = "a", include_snippet = true, header = { notes = "Fix:" } } })
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        _add_comment({ first_line = 1, last_line = 2, column = 1 }, { "Rename." })
+
+        require("sidecar").export()
+
+        assert.same({
+            "Fix:",
+            "",
+            "1. b.lua:1-2",
+            "   Rename.",
+            "   ```lua",
+            "   local x = 1",
+            "   local y = 2",
+            "   ```",
+            "",
+        }, vim.split(vim.fn.getreg("a"), "\n"))
+    end)
+
+    it("flags comments whose code changed", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "return 2" })
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarExport)"), "x", false)
+
+        assert.equal("1. a.lua:1 [stale: code moved]", vim.split(vim.fn.getreg("a"), "\n")[3])
+    end)
+
+    it("warns when there is nothing to export", function()
+        require("sidecar").export()
+
+        assert.same({ message = "Sidecar: There are no comments to export.", level = vim.log.levels.WARN }, messages[1])
+        assert.equal("", vim.fn.getreg("a"))
+    end)
+end)

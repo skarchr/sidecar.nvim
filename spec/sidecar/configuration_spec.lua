@@ -1,0 +1,150 @@
+--- Make sure user settings merge correctly with the defaults and are validated.
+
+local configuration = require("sidecar._core.configuration")
+
+describe("configuration", function()
+    before_each(function()
+        configuration.reset()
+        vim.g.sidecar_configuration = nil
+    end)
+
+    it("uses the defaults when the user sets nothing", function()
+        configuration.initialize_data_if_needed()
+
+        assert.same(configuration.DEFAULTS, configuration.DATA)
+    end)
+
+    it("reads vim.g.sidecar_configuration", function()
+        vim.g.sidecar_configuration = { export = { register = "a" } }
+
+        configuration.initialize_data_if_needed()
+
+        assert.equal("a", configuration.DATA.export.register)
+        assert.equal("Please address these review comments:", configuration.DATA.export.header.review)
+    end)
+
+    it("keeps the default of the header the user did not override", function()
+        require("sidecar").setup({ export = { header = { notes = "TODO:" } } })
+
+        assert.same(
+            { review = "Please address these review comments:", notes = "TODO:" },
+            configuration.DATA.export.header
+        )
+    end)
+
+    it("prefers setup() over vim.g.sidecar_configuration", function()
+        vim.g.sidecar_configuration = { export = { register = "a" } }
+
+        require("sidecar").setup({ export = { register = "b" } })
+        configuration.initialize_data_if_needed()
+
+        assert.equal("b", configuration.DATA.export.register)
+    end)
+end)
+
+describe("health", function()
+    local health = require("sidecar.health")
+
+    --- Validate the defaults with `overrides` merged over them.
+    ---
+    ---@param overrides table Partial settings.
+    ---@return string[] # The issues found.
+    local function get_issues(overrides)
+        return health.get_issues(configuration.resolve_data(overrides))
+    end
+
+    it("accepts the defaults", function()
+        assert.same({}, get_issues({}))
+    end)
+
+    it("accepts the trouble provider", function()
+        assert.same({}, get_issues({ checklist = { provider = "trouble" } }))
+    end)
+
+    it("accepts the snacks provider with picker options", function()
+        assert.same({}, get_issues({ checklist = { provider = "snacks", snacks = { layout = "ivy" } } }))
+    end)
+
+    it("reports snacks options that are not a table", function()
+        assert.same(
+            { 'checklist.snacks: expected a table of snacks picker options, got "ivy".' },
+            get_issues({ checklist = { snacks = "ivy" } })
+        )
+    end)
+
+    it("reports an unknown provider", function()
+        assert.same(
+            { 'checklist.provider: expected "quickfix", "trouble", or "snacks", got "fzf".' },
+            get_issues({ checklist = { provider = "fzf" } })
+        )
+    end)
+
+    it("reports a negative debounce", function()
+        assert.same(
+            { "diff.debounce_ms: expected an integer >= 0, got -1." },
+            get_issues({ diff = { debounce_ms = -1 } })
+        )
+    end)
+
+    it("reports a border with the wrong type", function()
+        assert.same(
+            { "comment.border: expected a string or a list of strings, got 3." },
+            get_issues({ comment = { border = 3 } })
+        )
+    end)
+
+    it("reports a width that is too small", function()
+        assert.same({ "comment.width: expected an integer >= 20, got 5." }, get_issues({ comment = { width = 5 } }))
+    end)
+
+    it("reports a height that is not a whole number", function()
+        assert.same(
+            { "comment.height: expected an integer >= 1, got 1.5." },
+            get_issues({ comment = { height = 1.5 } })
+        )
+    end)
+
+    it("accepts a two-cell sign and a disabled sign", function()
+        assert.same({}, get_issues({ comment = { sign = "C>" } }))
+        assert.same({}, get_issues({ comment = { sign = false } }))
+    end)
+
+    it("reports a sign that is too wide or empty", function()
+        assert.same(
+            { 'comment.sign: expected false or a string 1 or 2 cells wide, got "abc".' },
+            get_issues({ comment = { sign = "abc" } })
+        )
+        assert.same(
+            { 'comment.sign: expected false or a string 1 or 2 cells wide, got "".' },
+            get_issues({ comment = { sign = "" } })
+        )
+    end)
+
+    it("reports a header that is not a table", function()
+        assert.same(
+            { 'export.header: expected a table with review and notes strings, got "Fix:".' },
+            get_issues({ export = { header = "Fix:" } })
+        )
+    end)
+
+    it("reports a lens header that is not a string", function()
+        assert.same(
+            { "export.header.notes: expected a string, got false." },
+            get_issues({ export = { header = { notes = false } } })
+        )
+    end)
+
+    it("reports include_snippet that is not a boolean", function()
+        assert.same(
+            { 'export.include_snippet: expected a boolean, got "yes".' },
+            get_issues({ export = { include_snippet = "yes" } })
+        )
+    end)
+
+    it("reports a register name longer than one character", function()
+        assert.same(
+            { 'export.register: expected a register name, like "+" or "a", got "ab".' },
+            get_issues({ export = { register = "ab" } })
+        )
+    end)
+end)

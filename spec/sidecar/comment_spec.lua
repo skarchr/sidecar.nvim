@@ -1,0 +1,406 @@
+--- Make sure review comments are written, drawn, saved, restored, and deleted.
+
+local comment = require("sidecar._commands.comment.runner")
+local configuration = require("sidecar._core.configuration")
+local repo = require("helpers.repo")
+
+local _ORIGINAL_NOTIFY = vim.notify
+local _ORIGINAL_CONFIRM = vim.fn.confirm
+
+--- Get the virtual lines of the comments drawn in a buffer.
+---
+---@param bufnr integer The buffer.
+---@return table<integer, table[]> # 0-based row to the virtual lines drawn below it.
+local function _get_virtual_lines(bufnr)
+    local drawn = {}
+
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bufnr, comment.NAMESPACE, 0, -1, { details = true })) do
+        if mark[4].virt_lines then
+            drawn[mark[2]] = mark[4].virt_lines
+        end
+    end
+
+    return drawn
+end
+
+--- Get the text of the comments drawn in a buffer.
+---
+---@param bufnr integer The buffer.
+---@return table<integer, string[]> # 0-based row to the virtual lines drawn below it.
+local function _get_drawn(bufnr)
+    return vim.tbl_map(function(lines)
+        return vim.tbl_map(function(line)
+            return table.concat(vim.tbl_map(function(chunk)
+                return chunk[1]
+            end, line))
+        end, lines)
+    end, _get_virtual_lines(bufnr))
+end
+
+--- Get the highlight groups of each chunk of the first two lines of a drawn comment.
+---
+---@param bufnr integer The buffer.
+---@param row integer The 0-based row the comment is drawn under.
+---@return string[][] # The groups of the top border and of the first line of text.
+local function _get_box_highlights(bufnr, row)
+    return vim.tbl_map(function(line)
+        return vim.tbl_map(function(chunk)
+            return chunk[2]
+        end, line)
+    end, { _get_virtual_lines(bufnr)[row][1], _get_virtual_lines(bufnr)[row][2] })
+end
+
+--- Build the lines of a rounded comment box that is 24 cells wide inside.
+---
+---@param top string The start of the top border, up to and including the title.
+---@param body string[] The lines of text in the box.
+---@return string[] # The lines of the box.
+local function _box(top, body)
+    local lines = { top .. string.rep("─", 25 - vim.fn.strdisplaywidth(top)) .. "╮" }
+
+    for _, text in ipairs(body) do
+        table.insert(lines, "│ " .. text .. string.rep(" ", 22 - vim.fn.strdisplaywidth(text)) .. " │")
+    end
+
+    table.insert(lines, "╰" .. string.rep("─", 24) .. "╯")
+
+    return lines
+end
+
+--- Get the signs drawn next to comments in a buffer.
+---
+---@param bufnr integer The buffer.
+---@return table<integer, { text: string, highlight: string }> # 0-based row to its sign.
+local function _get_signs(bufnr)
+    local signs = {}
+
+    for _, mark in
+        ipairs(vim.api.nvim_buf_get_extmarks(bufnr, comment.NAMESPACE, 0, -1, { details = true, type = "sign" }))
+    do
+        signs[mark[2]] = { text = vim.trim(mark[4].sign_text), highlight = mark[4].sign_hl_group }
+    end
+
+    return signs
+end
+
+--- Read the saved comments of the repository.
+---
+---@param root string The repository root.
+---@return sidecar.Comment[] # The comments.
+local function _get_saved(root)
+    local path = root .. "/.git/sidecar/comments.json"
+
+    return vim.json.decode(table.concat(vim.fn.readfile(path), "\n")).comments
+end
+
+--- Type `lines` into the open comment editor and save.
+---
+---@param lines string[] The comment text.
+local function _type_and_save(lines)
+    assert.matches("^sidecar://comment/", vim.api.nvim_buf_get_name(0))
+    vim.cmd.stopinsert()
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+    vim.cmd.write()
+end
+
+describe("comments", function()
+    local root
+    local path
+    local messages
+
+    before_each(function()
+        configuration.reset()
+        -- Keep the drawn boxes short.
+        vim.g.sidecar_configuration = { comment = { width = 24 } }
+        messages = repo.capture_notifications()
+        root = repo.create({ ["file.lua"] = { "local a = 1", "    local b = 2", "local c = 3", "return a" } })
+        path = vim.fs.joinpath(root, "file.lua")
+        vim.cmd.edit(path)
+    end)
+
+    after_each(function()
+        vim.notify = _ORIGINAL_NOTIFY
+        vim.fn.confirm = _ORIGINAL_CONFIRM
+        repo.remove(root)
+    end)
+
+    it("saves and draws a comment on a range of lines", function()
+        require("sidecar").comment({ first_line = 2, last_line = 3, column = 5 })
+        _type_and_save({ "Rename these.", "They shadow globals." })
+
+        assert.same({
+            {
+                id = 1,
+                path = "file.lua",
+                start_line = 2,
+                end_line = 3,
+                col = 5,
+                body = "Rename these.\nThey shadow globals.",
+                anchor_text = "    local b = 2",
+            },
+        }, _get_saved(root))
+        assert.same({ [2] = _box("├─ L2-3 ", { "Rename these.", "They shadow globals." }) }, _get_drawn(0))
+    end)
+
+    it("comments on the cursor line from the command", function()
+        vim.api.nvim_win_set_cursor(0, { 3, 6 })
+
+        vim.cmd("Sidecar comment")
+        _type_and_save({ "Why 3?" })
+
+        local saved = _get_saved(root)[1]
+        assert.same({ 3, 3, 7 }, { saved.start_line, saved.end_line, saved.col })
+    end)
+
+    it("comments on a visual selection from the command", function()
+        vim.cmd("normal! 2GVj")
+        vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+
+        vim.cmd("'<,'>Sidecar comment")
+        _type_and_save({ "Both lines." })
+
+        local saved = _get_saved(root)[1]
+        assert.same({ 2, 3, 1 }, { saved.start_line, saved.end_line, saved.col })
+    end)
+
+    it("comments on a visual selection from the <Plug> mapping", function()
+        vim.api.nvim_win_set_cursor(0, { 1, 6 })
+        vim.api.nvim_feedkeys("vj" .. vim.keycode("<Plug>(SidecarComment)"), "x", false)
+        _type_and_save({ "Selection." })
+
+        local saved = _get_saved(root)[1]
+        assert.same({ 1, 2, 7 }, { saved.start_line, saved.end_line, saved.col })
+    end)
+
+    it("edits the comment on the cursor line", function()
+        require("sidecar").comment({ first_line = 1, last_line = 2, column = 1 })
+        _type_and_save({ "First." })
+        vim.api.nvim_win_set_cursor(0, { 2, 0 })
+
+        require("sidecar").comment()
+
+        assert.same({ "First." }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+        _type_and_save({ "Second." })
+        assert.equal(1, #_get_saved(root))
+        assert.equal("Second.", _get_saved(root)[1].body)
+    end)
+
+    it("does not save an empty comment", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "", "" })
+
+        assert.equal(0, vim.fn.filereadable(root .. "/.git/sidecar/comments.json"))
+    end)
+
+    it("keeps comments with their code when lines are added above", function()
+        require("sidecar").comment({ first_line = 3, last_line = 3, column = 1 })
+        _type_and_save({ "About c." })
+
+        vim.api.nvim_buf_set_lines(0, 0, 0, false, { "-- new first line" })
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "About the header." })
+
+        local saved = _get_saved(root)
+        assert.equal(4, saved[1].start_line)
+        assert.equal(1, saved[2].start_line)
+    end)
+
+    it("saves moved positions when the file is written", function()
+        require("sidecar").comment({ first_line = 3, last_line = 3, column = 1 })
+        _type_and_save({ "About c." })
+        vim.api.nvim_buf_set_lines(0, 0, 0, false, { "-- one", "-- two" })
+
+        vim.cmd("silent write")
+
+        assert.equal(5, _get_saved(root)[1].start_line)
+        assert.same({ [4] = _box("├─ L5 ", { "About c." }) }, _get_drawn(0))
+
+        vim.cmd.edit({ bang = true })
+
+        assert.same({ [4] = _box("├─ L5 ", { "About c." }) }, _get_drawn(0))
+    end)
+
+    it("draws saved comments again when the file is opened", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Saved." })
+        vim.cmd("silent! %bwipeout!")
+
+        vim.cmd.edit(path)
+
+        assert.same({ [0] = _box("├─ L1 ", { "Saved." }) }, _get_drawn(0))
+    end)
+
+    it("points the box at the first character of the line above it", function()
+        require("sidecar").comment({ first_line = 2, last_line = 2, column = 5 })
+        _type_and_save({ "Indented." })
+
+        assert.same({ [1] = _box("╭───┴─ L2 ", { "Indented." }) }, _get_drawn(0))
+        assert.same({
+            { "SidecarCommentBorder", "SidecarCommentTitle", "SidecarCommentBorder" },
+            { "SidecarCommentBorder", "SidecarCommentText", "SidecarCommentBorder" },
+        }, _get_box_highlights(0, 1))
+    end)
+
+    it("wraps long comments at spaces", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "one two three four five six seven", "", "abcdefghijklmnopqrstuvwxyz0" })
+
+        assert.same({
+            [0] = _box("├─ L1 ", { "one two three four", "five six seven", "", "abcdefghijklmnopqrstuv", "wxyz0" }),
+        }, _get_drawn(0))
+    end)
+
+    it("draws the box with the configured border", function()
+        vim.g.sidecar_configuration = { comment = { width = 24, border = "single" } }
+        require("sidecar").comment({ first_line = 2, last_line = 2, column = 5 })
+        _type_and_save({ "Single." })
+
+        local drawn = _get_drawn(0)[1]
+        assert.equal("┌───┴─ L2 " .. string.rep("─", 15) .. "┐", drawn[1])
+        assert.equal("└" .. string.rep("─", 24) .. "┘", drawn[3])
+    end)
+
+    it("fits the box and the editor into a narrow window", function()
+        vim.g.sidecar_configuration = nil
+        vim.cmd.vsplit()
+        vim.cmd("vertical resize 30")
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Narrow." })
+
+        local drawn = _get_drawn(0)[0]
+        assert.equal(30, vim.fn.strdisplaywidth(drawn[1]))
+        assert.equal(30, vim.fn.strdisplaywidth(drawn[2]))
+
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+        require("sidecar").comment()
+
+        assert.equal(28, vim.api.nvim_win_get_config(0).width)
+        vim.cmd.close()
+        vim.cmd.only()
+    end)
+
+    it("shows a sign on the line the comment is drawn under", function()
+        require("sidecar").comment({ first_line = 1, last_line = 2, column = 1 })
+        _type_and_save({ "Two lines." })
+
+        assert.same({ [1] = { text = "c", highlight = "SidecarComment" } }, _get_signs(0))
+    end)
+
+    it("uses the configured sign", function()
+        vim.g.sidecar_configuration = { comment = { width = 24, sign = "󰆉" } }
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Icon." })
+
+        assert.same({ [0] = { text = "󰆉", highlight = "SidecarComment" } }, _get_signs(0))
+    end)
+
+    it("hides the sign when it is false", function()
+        vim.g.sidecar_configuration = { comment = { width = 24, sign = false } }
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "No sign." })
+
+        assert.same({}, _get_signs(0))
+        assert.same({ [0] = _box("├─ L1 ", { "No sign." }) }, _get_drawn(0))
+    end)
+
+    it("marks comments stale when their code changed", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Saved." })
+        vim.cmd("silent! %bwipeout!")
+        repo.write(root, "file.lua", { "local a = 100", "return a" })
+
+        vim.cmd.edit(path)
+
+        assert.same({ [0] = _box("├─ L1 · stale ", { "Saved." }) }, _get_drawn(0))
+        assert.same({
+            { "SidecarCommentStale", "SidecarCommentStale", "SidecarCommentStale" },
+            { "SidecarCommentStale", "SidecarCommentText", "SidecarCommentStale" },
+        }, _get_box_highlights(0, 0))
+        assert.same({ [0] = { text = "c", highlight = "SidecarCommentStale" } }, _get_signs(0))
+    end)
+
+    it("deletes the comment on the cursor line", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Gone soon." })
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+        vim.cmd("Sidecar comment delete")
+
+        assert.same({}, _get_saved(root))
+        assert.same({}, _get_drawn(0))
+    end)
+
+    it("warns when there is no comment to delete", function()
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarCommentDelete)"), "x", false)
+
+        assert.same(
+            { message = "Sidecar: There is no comment on line 1 of file.lua.", level = vim.log.levels.WARN },
+            messages[1]
+        )
+    end)
+
+    it("lists every comment in the quickfix list", function()
+        require("sidecar").comment({ first_line = 2, last_line = 3, column = 5 })
+        _type_and_save({ "Second line.", "More." })
+
+        vim.cmd("Sidecar comments")
+
+        local items = vim.fn.getqflist()
+        assert.equal(1, #items)
+        assert.same({ 2, 3, 5, "Second line." }, { items[1].lnum, items[1].end_lnum, items[1].col, items[1].text })
+        assert.equal("Sidecar comments", vim.fn.getqflist({ title = 0 }).title)
+    end)
+
+    it("lists every comment from the <Plug> mapping", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "First line." })
+        vim.cmd.wincmd("p")
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarComments)"), "x", false)
+
+        assert.equal("Sidecar comments", vim.fn.getqflist({ title = 0 }).title)
+        assert.same(
+            { "First line." },
+            vim.tbl_map(function(item)
+                return item.text
+            end, vim.fn.getqflist())
+        )
+    end)
+
+    it("clears every comment after confirmation", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "One." })
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.fn.confirm = function()
+            return 1
+        end
+
+        vim.cmd("Sidecar comments clear")
+
+        assert.same({}, _get_saved(root))
+        assert.same({}, _get_drawn(0))
+    end)
+
+    it("keeps comments when clearing is not confirmed", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "One." })
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.fn.confirm = function()
+            return 2
+        end
+
+        require("sidecar").clear_comments()
+
+        assert.equal(1, #_get_saved(root))
+    end)
+
+    it("reports buffers that are not files", function()
+        vim.cmd.enew()
+        vim.bo.buftype = "nofile"
+
+        require("sidecar").comment()
+
+        assert.equal(vim.log.levels.ERROR, messages[1].level)
+        assert.matches("Only files can have comments", messages[1].message)
+    end)
+end)

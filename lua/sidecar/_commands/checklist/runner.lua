@@ -1,0 +1,494 @@
+--- The review checklist: every changed file, shown in the quickfix list with a reviewed mark.
+
+local diff = require("sidecar._commands.diff.runner")
+local git = require("sidecar._core.git")
+local list = require("sidecar._core.list")
+local store = require("sidecar._core.store")
+
+local M = {}
+
+M.TITLE = "Sidecar review"
+
+local _REVIEWED_FILE = "reviewed.json"
+local _DELETED_HASH = "deleted"
+local _NAMESPACE = vim.api.nvim_create_namespace("sidecar_checklist")
+
+---@type integer? The quickfix list that shows the checklist.
+local _LIST_ID = nil
+
+---@type string? The repository root of the checklist.
+local _ROOT = nil
+
+---@type sidecar.ChecklistEntry[] The entries shown in the checklist, from the last refresh.
+local _ENTRIES = {}
+
+--- Report an error to the user.
+---
+---@param message string The error.
+local function _error(message)
+    vim.notify("Sidecar: " .. message, vim.log.levels.ERROR)
+end
+
+--- Get the absolute, symlink-free path of a buffer.
+---
+---@param bufnr integer The buffer.
+---@return string? # The path, or nil if the buffer has no file name.
+local function _get_real_path(bufnr)
+    local name = vim.api.nvim_buf_get_name(bufnr)
+
+    if name == "" then
+        return nil
+    end
+
+    return vim.uv.fs_realpath(name) or name
+end
+
+--- Get the scratch buffer that shows the HEAD version of a deleted file.
+---
+---@param entry sidecar.ChecklistEntry The deleted file.
+---@return integer # The buffer.
+local function _get_deleted_buffer(entry)
+    local name = "sidecar://HEAD/" .. entry.path
+    local existing = vim.fn.bufnr(name)
+
+    if existing ~= -1 then
+        return existing
+    end
+
+    local bufnr = vim.api.nvim_create_buf(true, true)
+    vim.api.nvim_buf_set_name(bufnr, name)
+
+    local lines, message = git.show_head(assert(_ROOT), entry.path)
+
+    if message then
+        _error(message)
+    end
+
+    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines or {})
+    vim.bo[bufnr].modifiable = false
+    vim.bo[bufnr].readonly = true
+    vim.bo[bufnr].filetype = vim.filetype.match({ filename = entry.path }) or ""
+
+    require("sidecar._core.highlight").define()
+
+    for row = 0, #(lines or {}) - 1 do
+        vim.api.nvim_buf_set_extmark(bufnr, _NAMESPACE, row, 0, { line_hl_group = "SidecarDiffDelete" })
+    end
+
+    return bufnr
+end
+
+--- Convert checklist entries into quickfix items.
+---
+---@param entries sidecar.ChecklistEntry[] The checklist.
+---@return table[] # The quickfix items.
+local function _to_items(entries)
+    local items = {}
+
+    for _, entry in ipairs(entries) do
+        local status = entry.status
+
+        if entry.old_path then
+            status = string.format("%s from %s", status, entry.old_path)
+        end
+
+        local item = {
+            lnum = 1,
+            col = 1,
+            text = string.format("[%s] %s", entry.reviewed and "x" or " ", status),
+            user_data = { sidecar = { path = entry.path, reviewed = entry.reviewed, status = status } },
+        }
+
+        if entry.status == "deleted" then
+            item.bufnr = _get_deleted_buffer(entry)
+        else
+            item.filename = entry.absolute
+        end
+
+        table.insert(items, item)
+    end
+
+    return items
+end
+
+--- Read the changed files of the repository and whether each one was reviewed.
+---
+---@param root string The repository root.
+---@return sidecar.ChecklistEntry[]? # The checklist.
+---@return string? # The error message.
+function M.build(root)
+    local files, message = git.status(root)
+
+    if not files then
+        return nil, message
+    end
+
+    local reviewed
+    reviewed, message = store.read(root, _REVIEWED_FILE)
+
+    if not reviewed then
+        return nil, message
+    end
+
+    ---@type sidecar.ChecklistEntry[]
+    local entries = {}
+    local existing = {}
+
+    for _, file in ipairs(files) do
+        local absolute = vim.fs.joinpath(root, file.path)
+
+        -- Skip directories, e.g. changed submodules.
+        if vim.fn.isdirectory(absolute) == 0 then
+            ---@type sidecar.ChecklistEntry
+            local entry = vim.tbl_extend("force", file, { absolute = absolute, hash = _DELETED_HASH, reviewed = false })
+            table.insert(entries, entry)
+
+            if file.status ~= "deleted" then
+                table.insert(existing, file.path)
+            end
+        end
+    end
+
+    local hashes
+    hashes, message = git.hash_objects(root, existing)
+
+    if not hashes then
+        return nil, message
+    end
+
+    for _, entry in ipairs(entries) do
+        entry.hash = hashes[entry.path] or entry.hash
+        entry.reviewed = reviewed[entry.path] == entry.hash
+    end
+
+    table.sort(entries, function(left, right)
+        return left.path < right.path
+    end)
+
+    return entries, nil
+end
+
+--- Rebuild the checklist from `git status` and update the quickfix list.
+---
+---@param index integer? The item to select. Defaults to the currently selected item.
+---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
+function M.refresh(index)
+    if not _ROOT then
+        local root, message = git.root(vim.fn.getcwd())
+
+        if not root then
+            _error(message or "Not inside a git repository.")
+
+            return nil
+        end
+
+        _ROOT = root
+    end
+
+    local entries, message = M.build(_ROOT)
+
+    if not entries then
+        _error(message or "Could not build the checklist.")
+
+        return nil
+    end
+
+    if not index and _LIST_ID then
+        index = vim.fn.getqflist({ id = _LIST_ID, idx = 0 }).idx
+    end
+
+    _ENTRIES = entries
+    _LIST_ID = list.set(_LIST_ID, M.TITLE, _to_items(entries), index)
+
+    return entries
+end
+
+--- Find the checklist entry of a buffer.
+---
+---@param bufnr integer The buffer: a changed file or the scratch buffer of a deleted file.
+---@return integer? # The index of the entry in the last refreshed checklist.
+function M.find(bufnr)
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    local path = _get_real_path(bufnr)
+
+    for index, entry in ipairs(_ENTRIES) do
+        if entry.absolute == path or name == "sidecar://HEAD/" .. entry.path then
+            return index
+        end
+    end
+
+    return nil
+end
+
+--- Get the entries from the last refresh.
+---
+---@return sidecar.ChecklistEntry[] # The checklist.
+function M.entries()
+    return _ENTRIES
+end
+
+--- Get the quickfix list id of the checklist.
+---
+---@return integer? # The id, or nil if the checklist was never shown.
+function M.list_id()
+    return _LIST_ID
+end
+
+--- Save the reviewed mark of an entry.
+---
+---@param entry sidecar.ChecklistEntry The file to mark.
+---@param reviewed boolean True to mark it reviewed, false to clear the mark.
+---@return boolean # True on success. Errors are reported to the user.
+function M.set_reviewed(entry, reviewed)
+    local root = assert(_ROOT)
+    local data, message = store.read(root, _REVIEWED_FILE)
+
+    if not data then
+        _error(message or "Could not read the reviewed files.")
+
+        return false
+    end
+
+    data[entry.path] = reviewed and entry.hash or nil
+    message = store.write(root, _REVIEWED_FILE, data)
+
+    if message then
+        _error(message)
+
+        return false
+    end
+
+    entry.reviewed = reviewed
+
+    return true
+end
+
+--- Find which checklist entry the user means: the item under the cursor in the
+--- checklist window, or the file in the current buffer.
+---
+---@return integer? # The index of the entry.
+local function _get_target_index()
+    local bufnr = vim.api.nvim_get_current_buf()
+
+    if vim.bo[bufnr].buftype == "quickfix" then
+        if _LIST_ID and vim.fn.getqflist({ id = 0 }).id == _LIST_ID then
+            return vim.fn.line(".")
+        end
+
+        return nil
+    end
+
+    return M.find(bufnr)
+end
+
+--- Flip the reviewed mark of an entry and update the list.
+---
+---@param index integer The index of the entry in the last refreshed checklist.
+local function _toggle(index)
+    local entry = _ENTRIES[index]
+
+    if M.set_reviewed(entry, not entry.reviewed) then
+        M.refresh(index)
+    end
+end
+
+--- Toggle the reviewed mark of the current file or of the checklist item under the cursor.
+function M.toggle_reviewed()
+    if not _LIST_ID then
+        _error("There is no review checklist. Run :Sidecar review.")
+
+        return
+    end
+
+    -- Make sure the entries match what git reports right now.
+    local index = _get_target_index()
+
+    if not M.refresh(index) then
+        return
+    end
+
+    if not index or not _ENTRIES[index] then
+        _error(string.format('"%s" is not in the review checklist.', vim.api.nvim_buf_get_name(0)))
+
+        return
+    end
+
+    _toggle(index)
+end
+
+--- Draw a checklist item in the snacks picker as `<mark> <icon><path> <status>`.
+---
+--- The mark is `✓` for a reviewed file and `—` for a file still to review.
+---
+---@param item table The snacks item. The snacks `qf` finder keeps the raw quickfix item as `item.item`.
+---@param picker table The snacks picker.
+---@return table[] # The snacks highlight chunks.
+local function _format_snacks_item(item, picker)
+    local data = vim.tbl_get(item, "item", "user_data", "sidecar") or {}
+
+    -- Every item points at line 1. Drop the position so snacks does not show `:1` after the path.
+    local file = vim.tbl_extend("force", {}, item)
+    file.pos = nil
+
+    require("sidecar._core.highlight").define()
+
+    local chunks = data.reviewed and { { "✓ ", "SidecarChecklistReviewed" } }
+        or { { "— ", "SidecarChecklistPending" } }
+    vim.list_extend(chunks, require("snacks").picker.format.filename(file, picker))
+    table.insert(chunks, { data.status or "", "SidecarChecklistStatus" })
+
+    return chunks
+end
+
+--- Preview a checklist item in the snacks picker, with its inline diff.
+---
+--- Snacks previews a file that is not loaded in its own scratch buffer, which has no diff.
+--- Draw the diff there. A loaded buffer is shown as it is, with whatever diff it has.
+---
+---@param ctx table The snacks preview context. `ctx.buf` is the buffer the preview shows.
+---@return boolean? # False when snacks could not preview the file.
+local function _preview_snacks_item(ctx)
+    local result = require("snacks").picker.preview.file(ctx)
+    local path = vim.tbl_get(ctx.item, "item", "user_data", "sidecar", "path")
+
+    if result == false or not path or not _ROOT or ctx.buf == ctx.item.buf then
+        return result
+    end
+
+    local absolute = vim.fs.joinpath(_ROOT, path)
+
+    if vim.fn.filereadable(absolute) == 0 then
+        return result
+    end
+
+    -- Skip previews that show a message instead of the file, e.g. for an empty file.
+    local new_lines = vim.fn.readfile(absolute)
+
+    if vim.api.nvim_buf_line_count(ctx.buf) ~= #new_lines then
+        return result
+    end
+
+    local old_lines, message = git.show_head(_ROOT, path)
+
+    if message then
+        _error(message)
+
+        return result
+    end
+
+    old_lines = old_lines or {}
+    require("sidecar._core.highlight").define()
+    diff.render(ctx.buf, diff.compute_hunks(old_lines, new_lines), old_lines)
+
+    return result
+end
+
+--- Actions added to the snacks picker that shows the checklist.
+---@type table<string, fun(picker: table): nil>
+local _SNACKS_ACTIONS = {
+    --- Toggle the reviewed mark of the item under the cursor and redraw the picker.
+    ---
+    ---@param picker table The snacks picker.
+    sidecar_toggle_reviewed = function(picker)
+        local item = picker:current()
+        local path = item and vim.tbl_get(item, "item", "user_data", "sidecar", "path")
+
+        -- Nothing to toggle when the filter matches no item.
+        if not path or not M.refresh() then
+            return
+        end
+
+        for index, entry in ipairs(_ENTRIES) do
+            if entry.path == path then
+                _toggle(index)
+                picker:refresh()
+
+                return
+            end
+        end
+
+        _error(string.format('"%s" is no longer in the review checklist.', path))
+        picker:refresh()
+    end,
+}
+
+--- Build the options for the snacks picker that shows the checklist.
+---
+--- The picker starts with its cursor on the file in the current buffer, when that file is in the checklist.
+---
+---@return table # The snacks picker options.
+local function _get_snacks_options()
+    local index = M.find(vim.api.nvim_get_current_buf())
+    local path = index and _ENTRIES[index].path
+
+    --- Move the picker cursor to the checklist item of the current buffer.
+    ---
+    ---@param picker table The snacks picker.
+    local function on_show(picker)
+        if not path then
+            return
+        end
+
+        for item_index, item in ipairs(picker:items()) do
+            if vim.tbl_get(item, "item", "user_data", "sidecar", "path") == path then
+                picker.list:view(item_index)
+
+                return
+            end
+        end
+    end
+
+    return {
+        actions = _SNACKS_ACTIONS,
+        format = _format_snacks_item,
+        on_show = on_show,
+        preview = _preview_snacks_item,
+    }
+end
+
+--- Build the checklist for the repository of the current directory and show it.
+---
+---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
+function M.open()
+    _ROOT = nil
+
+    local entries = M.refresh(1)
+
+    if not entries then
+        return nil
+    end
+
+    list.open(assert(_LIST_ID), _get_snacks_options())
+
+    return entries
+end
+
+--- Refresh the checklist and show it again with the configured provider.
+---
+---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
+function M.show()
+    if not _LIST_ID then
+        _error("There is no review checklist. Run :Sidecar review.")
+
+        return nil
+    end
+
+    local entries = M.refresh()
+
+    if not entries then
+        return nil
+    end
+
+    list.open(_LIST_ID, _get_snacks_options())
+
+    return entries
+end
+
+--- Forget the checklist. Used by unit tests.
+function M.reset()
+    _LIST_ID = nil
+    _ROOT = nil
+    _ENTRIES = {}
+end
+
+return M

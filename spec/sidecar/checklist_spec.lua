@@ -1,0 +1,148 @@
+--- Make sure the review checklist lists changed files and remembers what was reviewed.
+
+local checklist = require("sidecar._commands.checklist.runner")
+local configuration = require("sidecar._core.configuration")
+local repo = require("helpers.repo")
+
+local _ORIGINAL_NOTIFY = vim.notify
+
+--- Get the text of every item in the current quickfix list, keyed by file name.
+---
+---@param root string The repository root.
+---@return table<string, string> # Relative path to item text.
+local function _get_items(root)
+    local items = {}
+
+    for _, item in ipairs(vim.fn.getqflist()) do
+        local name = vim.api.nvim_buf_get_name(item.bufnr)
+        local path = name:gsub("^sidecar://HEAD/", ""):gsub("^" .. vim.pesc(root) .. "/", "")
+        items[path] = item.text
+    end
+
+    return items
+end
+
+describe("checklist", function()
+    local root
+    local messages
+
+    before_each(function()
+        configuration.reset()
+        vim.g.sidecar_configuration = nil
+        checklist.reset()
+        messages = repo.capture_notifications()
+        root = repo.create({
+            ["modified.lua"] = { "one", "two" },
+            ["deleted.lua"] = { "gone" },
+            ["old.lua"] = { "moved" },
+        })
+    end)
+
+    after_each(function()
+        pcall(require("sidecar").done)
+        vim.notify = _ORIGINAL_NOTIFY
+        repo.remove(root)
+    end)
+
+    it("lists every changed file", function()
+        repo.write(root, "modified.lua", { "one", "TWO" })
+        repo.write(root, "new.lua", { "new" })
+        vim.fn.delete(vim.fs.joinpath(root, "deleted.lua"))
+        repo.git(root, { "mv", "old.lua", "renamed.lua" })
+
+        require("sidecar").review()
+
+        assert.same({
+            ["deleted.lua"] = "[ ] deleted",
+            ["modified.lua"] = "[ ] modified",
+            ["new.lua"] = "[ ] untracked",
+            ["renamed.lua"] = "[ ] renamed from old.lua",
+        }, _get_items(root))
+        assert.equal("Sidecar review", vim.fn.getqflist({ title = 0 }).title)
+    end)
+
+    it("shows deleted files in a read-only buffer with their HEAD content", function()
+        vim.fn.delete(vim.fs.joinpath(root, "deleted.lua"))
+
+        require("sidecar").review()
+
+        local bufnr = vim.fn.getqflist()[1].bufnr
+        assert.equal("sidecar://HEAD/deleted.lua", vim.api.nvim_buf_get_name(bufnr))
+        assert.same({ "gone" }, vim.api.nvim_buf_get_lines(bufnr, 0, -1, false))
+        assert.is_false(vim.bo[bufnr].modifiable)
+    end)
+
+    it("says so when nothing changed", function()
+        require("sidecar").review()
+
+        assert.same(
+            { message = "Sidecar: There are no changed files to review.", level = vim.log.levels.INFO },
+            messages[1]
+        )
+    end)
+
+    it("toggles the reviewed mark of the current file and saves it", function()
+        repo.write(root, "modified.lua", { "one", "TWO" })
+        require("sidecar").review()
+        vim.cmd.wincmd("p")
+        vim.cmd.edit(vim.fs.joinpath(root, "modified.lua"))
+
+        vim.cmd("Sidecar toggle")
+
+        assert.equal("[x] modified", _get_items(root)["modified.lua"])
+
+        local saved = vim.json.decode(table.concat(vim.fn.readfile(root .. "/.git/sidecar/reviewed.json"), "\n"))
+        assert.is_string(saved["modified.lua"])
+
+        vim.cmd("Sidecar toggle")
+
+        assert.equal("[ ] modified", _get_items(root)["modified.lua"])
+    end)
+
+    it("toggles the entry under the cursor in the quickfix window", function()
+        repo.write(root, "modified.lua", { "one", "TWO" })
+        repo.write(root, "new.lua", { "new" })
+        require("sidecar").review()
+        assert.equal("quickfix", vim.bo.buftype)
+        vim.api.nvim_win_set_cursor(0, { 2, 0 })
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarToggleReviewed)"), "x", false)
+
+        assert.equal("[ ] modified", _get_items(root)["modified.lua"])
+        assert.equal("[x] untracked", _get_items(root)["new.lua"])
+    end)
+
+    it("clears the reviewed mark when the file changes again", function()
+        repo.write(root, "modified.lua", { "one", "TWO" })
+        require("sidecar").review()
+        vim.cmd.wincmd("p")
+        vim.cmd.edit(vim.fs.joinpath(root, "modified.lua"))
+        vim.cmd("Sidecar toggle")
+
+        repo.write(root, "modified.lua", { "one", "TWO", "three" })
+        require("sidecar").review()
+
+        assert.equal("[ ] modified", _get_items(root)["modified.lua"])
+    end)
+
+    it("reports files that are not in the checklist", function()
+        repo.write(root, "modified.lua", { "one", "TWO" })
+        require("sidecar").review()
+        vim.cmd.wincmd("p")
+        vim.cmd.edit(vim.fs.joinpath(root, "old.lua"))
+
+        vim.cmd("Sidecar toggle")
+
+        assert.equal(vim.log.levels.ERROR, messages[#messages].level)
+        assert.matches("is not in the review checklist", messages[#messages].message)
+    end)
+
+    it("reports toggling before a review started", function()
+        vim.cmd("Sidecar toggle")
+
+        assert.same({
+            message = "Sidecar: There is no review checklist. Run :Sidecar review.",
+            level = vim.log.levels.ERROR,
+        }, messages[1])
+    end)
+end)

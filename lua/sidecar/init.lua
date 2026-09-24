@@ -1,0 +1,109 @@
+--- The public API of `sidecar`.
+---
+--- Anything not in this file is private and may change without notice.
+
+local M = {}
+
+--- Load the user's settings before running a command.
+local function _initialize()
+    require("sidecar._core.configuration").initialize_data_if_needed()
+end
+
+--- Override the plugin configuration.
+---
+--- Optional: `sidecar` works without calling this. Users can also set
+--- `vim.g.sidecar_configuration` before the plugin loads.
+---
+---@param data sidecar.Configuration? Partial settings to merge over the defaults.
+function M.setup(data)
+    require("sidecar._core.configuration").set_data(data)
+end
+
+--- Start a review: list the changed files and show their diffs inline.
+function M.review()
+    _initialize()
+    require("sidecar._commands.review.runner").start()
+end
+
+--- Mark the current file reviewed and open the next unreviewed file.
+function M.next()
+    _initialize()
+    require("sidecar._commands.review.runner").next()
+end
+
+--- Open the previous file in the review checklist.
+function M.prev()
+    _initialize()
+    require("sidecar._commands.review.runner").prev()
+end
+
+--- End the review and hide the inline diffs it turned on.
+function M.done()
+    _initialize()
+    require("sidecar._commands.review.runner").done()
+end
+
+--- Show the review checklist again, e.g. after its window or picker was closed.
+function M.checklist()
+    _initialize()
+    require("sidecar._commands.review.runner").show()
+end
+
+--- Toggle the reviewed mark of the current file, or of the checklist entry under the cursor.
+function M.toggle_reviewed()
+    _initialize()
+    require("sidecar._commands.checklist.runner").toggle_reviewed()
+end
+
+--- Show or hide the inline diff of a buffer.
+---
+---@param bufnr integer? The buffer. Defaults to the current buffer.
+function M.toggle_diff(bufnr)
+    _initialize()
+    require("sidecar._commands.diff.runner").toggle(bufnr or vim.api.nvim_get_current_buf())
+end
+
+--- Write a comment about the code under the cursor, or edit the comment already there.
+---
+---@param range sidecar.CommentRange? The code to comment on. Defaults to the cursor position.
+function M.comment(range)
+    _initialize()
+    require("sidecar._commands.comment.runner").comment(range)
+end
+
+--- Delete the comment on the cursor line.
+function M.delete_comment()
+    _initialize()
+    require("sidecar._commands.comment.runner").delete_at_cursor()
+end
+
+--- Show every comment of the current repository in the quickfix list (or Trouble, or the snacks picker).
+function M.list_comments()
+    _initialize()
+    require("sidecar._commands.comment.runner").list()
+end
+
+--- Delete every comment of the current repository, after asking for confirmation.
+function M.clear_comments()
+    _initialize()
+    require("sidecar._commands.comment.runner").clear()
+end
+
+--- Draw the saved comments of a buffer again.
+---
+---@param bufnr integer? The buffer. Defaults to the current buffer.
+function M.refresh_comments(bufnr)
+    _initialize()
+    require("sidecar._commands.comment.runner").render(bufnr or vim.api.nvim_get_current_buf())
+end
+
+--- Copy all comments to a register and to `<git-dir>/sidecar/review.md`.
+---
+---@param lens sidecar.ExportLens? Which header to use. Defaults to `"review"` while a review
+---    session is running and `"notes"` otherwise.
+function M.export(lens)
+    _initialize()
+    require("sidecar._commands.export.runner").export(lens)
+end
+
+return M

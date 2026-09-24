@@ -1,0 +1,420 @@
+*sidecar.txt*  *sidecar*  Review an AI agent's changes without leaving Neovim.
+
+==============================================================================
+CONTENTS                                                    *sidecar-contents*
+
+  1. Introduction ....................................... |sidecar-introduction|
+  2. Workflow ........................................... |sidecar-workflow|
+  3. Configuration ...................................... |sidecar-configuration|
+  4. Commands ........................................... |sidecar-commands|
+  5. Mappings ........................................... |sidecar-mappings|
+  6. Lua API ............................................ |sidecar-api|
+  7. Highlights ......................................... |sidecar-highlights|
+  8. Storage ............................................ |sidecar-storage|
+
+==============================================================================
+INTRODUCTION                                            *sidecar-introduction*
+
+sidecar helps you review what an agent changed in a git repository:
+
+- A checklist of every changed, added, deleted, renamed, and untracked file,
+  shown in the quickfix list (or folke/trouble.nvim, or the folke/snacks.nvim
+  picker). Files you mark as
+  reviewed stay marked until their content changes again.
+- An inline diff that shows every change of a file at once: deleted lines as
+  virtual lines, added and changed lines highlighted. It stays visible while
+  you move around.
+- Review comments attached to lines of code. They are drawn below the code,
+  never written into it, and exported as one block of text you can paste
+  into the agent.
+
+Changes are always compared to HEAD (staged, unstaged, and untracked work).
+
+sidecar needs Neovim 0.10 or newer and `git`. gitsigns.nvim is not needed.
+
+==============================================================================
+WORKFLOW                                                    *sidecar-workflow*
+
+1. Run |:Sidecar-review|. The checklist opens and every listed file shows its
+   inline diff when you enter it.
+2. Press your |<Plug>(SidecarNext)| key to open the first file. Press it again
+   when you are done with a file: it marks the file reviewed and opens the
+   next unreviewed one.
+3. Comment on code with |<Plug>(SidecarComment)|, in normal or visual mode.
+4. Run |:Sidecar-export| and paste the result into the agent.
+5. Run |:Sidecar-done| to hide the diffs.
+
+A suggested set of mappings (sidecar never creates mappings for you):
+>lua
+    vim.keymap.set("n", "]r", "<Plug>(SidecarNext)")
+    vim.keymap.set("n", "[r", "<Plug>(SidecarPrev)")
+    vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
+    vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
+    vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
+    vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
+    vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
+    vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
+    vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
+<
+==============================================================================
+CONFIGURATION                                          *sidecar-configuration*
+
+sidecar works without setup. To change settings, set this before the plugin
+is used:
+>lua
+    vim.g.sidecar_configuration = {
+        checklist = { provider = "trouble" },
+    }
+<
+                                                             *sidecar.setup()*
+Or call `require("sidecar").setup()` at any time:
+>lua
+    require("sidecar").setup({ export = { register = "a" } })
+<
+Run `:checkhealth sidecar` to validate your settings.
+
+Every option with its default:
+>lua
+    {
+        checklist = {
+            provider = "quickfix",
+            snacks = {},
+        },
+        diff = {
+            debounce_ms = 150,
+        },
+        comment = {
+            border = "rounded",
+            width = 80,
+            height = 6,
+            sign = "c",
+        },
+        export = {
+            header = {
+                review = "Please address these review comments:",
+                notes = "Notes on things to improve:",
+            },
+            include_snippet = false,
+            register = "+",
+        },
+    }
+<
+                                          *sidecar-config-checklist.provider*
+checklist.provider ~
+    Where the checklist and the comment list are shown. `"quickfix"` opens the
+    quickfix window. `"trouble"` fills the quickfix list and opens it with
+    folke/trouble.nvim, which must be installed. `"snacks"` fills the quickfix
+    list and shows it in the folke/snacks.nvim picker, which must be installed.
+
+    The snacks checklist picker shows each file as
+    `<mark> <icon><path> <status>`. The mark is `✓` in
+    `SidecarChecklistReviewed` for a reviewed file and `—` in
+    `SidecarChecklistPending` otherwise. The status is in
+    `SidecarChecklistStatus` (see |sidecar-highlights|).
+
+    The snacks picker closes when you pick a file. Use
+    |<Plug>(SidecarChecklist)| or |<Plug>(SidecarComments)| to show it again.
+
+                                             *sidecar-config-checklist.snacks*
+checklist.snacks ~
+    Extra snacks picker options, merged into the picker when
+    |sidecar-config-checklist.provider| is `"snacks"`. See the snacks.nvim
+    picker documentation for the options it accepts.
+
+    The checklist picker opens with the cursor on the file in the current
+    buffer. An `on_show` set here runs after that; it does not replace it.
+    Its preview shows the inline diff of each file (see |:Sidecar-diff|).
+    The comment picker's preview shows the comments of each file, even for
+    files that are not open. A `preview` set here replaces both.
+
+    The checklist picker has a `sidecar_toggle_reviewed` action that toggles
+    the reviewed mark of the item under the cursor, like |:Sidecar-toggle|.
+    It has no key; bind one here. Use |sidecar.setup()|: a key spec with
+    `mode` mixes list and dictionary keys, which `vim.g` cannot store.
+>lua
+    require("sidecar").setup({
+        checklist = {
+            provider = "snacks",
+            snacks = {
+                win = {
+                    input = {
+                        keys = {
+                            ["<C-x>"] = {
+                                "sidecar_toggle_reviewed",
+                                mode = { "n", "i" },
+                            },
+                        },
+                    },
+                    list = {
+                        keys = { ["<C-x>"] = "sidecar_toggle_reviewed" },
+                    },
+                },
+            },
+        },
+    })
+<
+    The action does nothing in the comment list.
+
+                                             *sidecar-config-diff.debounce_ms*
+diff.debounce_ms ~
+    Milliseconds to wait after you stop typing before the inline diff is
+    redrawn.
+
+                                                *sidecar-config-comment.border*
+comment.border ~
+    The border of the comment editor and of the boxes that show comments.
+    Any value |nvim_open_win()| accepts. Boxes can only be drawn with
+    `"rounded"`, `"single"`, `"double"`, or `"bold"`; any other value draws
+    them `"rounded"`.
+
+                                                 *sidecar-config-comment.width*
+comment.width ~
+    The maximum width of the comment editor and of the boxes that show
+    comments. Both are narrowed to fit the window. At least 20.
+
+                                                *sidecar-config-comment.height*
+comment.height ~
+    The height of the comment editor.
+
+                                                  *sidecar-config-comment.sign*
+comment.sign ~
+    The sign shown in the sign column on the line each comment is drawn
+    under: a string 1 or 2 cells wide, or `false` to show no sign. It uses
+    the comment's highlight (`SidecarComment` or `SidecarCommentStale`).
+    Any 'statuscolumn' that shows extmark signs displays it, e.g. the one
+    LazyVim sets up with snacks.nvim.
+
+                                                 *sidecar-config-export.header*
+export.header ~
+    The first line of the exported text, one per lens (see |:Sidecar-export|):
+
+    `review`  Used while a review session (|:Sidecar-review|) is running.
+            The export is feedback for the agent to act on.
+    `notes`   Used otherwise. The export is your own list of things to
+            improve, not addressed to anyone.
+
+    Override one or both; the other keeps its default:
+>lua
+    require("sidecar").setup({
+        export = { header = { notes = "Ideas for later:" } },
+    })
+<
+
+                                        *sidecar-config-export.include_snippet*
+export.include_snippet ~
+    When true, each exported comment also contains the commented lines in a
+    fenced code block.
+
+                                               *sidecar-config-export.register*
+export.register ~
+    The register that receives the exported text. When it is `"+"` or `"*"`
+    and Neovim has no clipboard support, the unnamed register is used.
+
+==============================================================================
+COMMANDS                                                    *sidecar-commands*
+
+                                                             *:Sidecar-review*
+:Sidecar review
+    List the changed files of the repository in the current directory and
+    start a review. While the review runs, entering a listed file shows its
+    inline diff. Deleted files open as read-only `sidecar://HEAD/{path}`
+    buffers that show their old content.
+
+    Each entry reads `[ ] {status}` or `[x] {status}` when reviewed. A file
+    stays reviewed until its content changes.
+
+                                                               *:Sidecar-next*
+:Sidecar next
+    Mark the current file reviewed and open the next unreviewed file,
+    wrapping around the list. From the checklist window, open the next
+    unreviewed file from the selected entry. Needs |:Sidecar-review|.
+
+                                                               *:Sidecar-prev*
+:Sidecar prev
+    Open the previous file in the checklist, reviewed or not. Needs
+    |:Sidecar-review|.
+
+                                                          *:Sidecar-checklist*
+:Sidecar checklist
+    Show the checklist again with |sidecar-config-checklist.provider|, e.g.
+    after you closed its window or the snacks picker closed. The list is
+    refreshed first. Needs |:Sidecar-review|.
+
+                                                               *:Sidecar-done*
+:Sidecar done
+    End the review and hide every inline diff.
+
+                                                             *:Sidecar-toggle*
+:Sidecar toggle
+    Toggle the reviewed mark of the current file, or of the entry under the
+    cursor in the checklist window.
+
+                                                               *:Sidecar-diff*
+:Sidecar diff
+    Show or hide the inline diff of the current buffer. Works on any file in
+    a git repository, with or without a review.
+
+                                                            *:Sidecar-comment*
+:[range]Sidecar comment
+    Write a comment in a small editor under the code. Save it with `:w` or
+    `<C-s>`; cancel with `q` or `<Esc>` in normal mode. Saving an empty
+    comment cancels it, or deletes the comment you were editing.
+
+    Without a range, comment on the cursor line and column, or edit the
+    comment already on the cursor line. With a range (e.g. from visual mode),
+    comment on those lines.
+
+    Comments show in a box below the code, titled with their lines (e.g.
+    `L5` or `L2-3`). The top border points at the line above the box. When
+    the first commented line no longer has the text it had, the title says
+    `stale` and the box uses `SidecarCommentStale`.
+
+:Sidecar comment delete                              *:Sidecar-comment-delete*
+    Delete the comment on the cursor line.
+
+                                                           *:Sidecar-comments*
+:Sidecar comments
+    Show every comment of the repository with
+    |sidecar-config-checklist.provider|.
+
+:Sidecar comments clear                              *:Sidecar-comments-clear*
+    Delete every comment of the repository, after asking for confirmation.
+
+                                                             *:Sidecar-export*
+:Sidecar export [review|notes]
+    Copy every comment to |sidecar-config-export.register| and write it to
+    `<git-dir>/sidecar/review.md`.
+
+    The export has two lenses that differ only in the first line
+    (|sidecar-config-export.header|). Without an argument, sidecar uses
+    `review` while a review session (|:Sidecar-review|) is running and `notes`
+    otherwise. Pass `review` or `notes` to choose. A review export looks
+    like this:
+>
+    Please address these review comments:
+
+    1. lua/foo.lua:10-14 (col 5)
+       Rename this, it shadows the module.
+    2. lua/foo.lua:40 [stale: code moved]
+       Missing nil check.
+<
+    Comments are kept after exporting. Use |:Sidecar-comments-clear| to remove
+    them.
+
+==============================================================================
+MAPPINGS                                                    *sidecar-mappings*
+
+sidecar defines these mappings but never binds them to keys. See
+|sidecar-workflow| for an example.
+
+<Plug>(SidecarNext)                                      *<Plug>(SidecarNext)*
+    Normal mode. Same as |:Sidecar-next|.
+
+<Plug>(SidecarPrev)                                      *<Plug>(SidecarPrev)*
+    Normal mode. Same as |:Sidecar-prev|.
+
+<Plug>(SidecarChecklist)                            *<Plug>(SidecarChecklist)*
+    Normal mode. Same as |:Sidecar-checklist|.
+
+<Plug>(SidecarToggleReviewed)                  *<Plug>(SidecarToggleReviewed)*
+    Normal mode. Same as |:Sidecar-toggle|.
+
+<Plug>(SidecarToggleDiff)                          *<Plug>(SidecarToggleDiff)*
+    Normal mode. Same as |:Sidecar-diff|.
+
+<Plug>(SidecarComment)                                *<Plug>(SidecarComment)*
+    Normal mode: same as |:Sidecar-comment| on the cursor line.
+    Visual mode: comment on the selected lines, pointing at the column where
+    the selection starts (column 1 in linewise visual mode).
+
+<Plug>(SidecarCommentDelete)                    *<Plug>(SidecarCommentDelete)*
+    Normal mode. Same as |:Sidecar-comment-delete|.
+
+<Plug>(SidecarComments)                              *<Plug>(SidecarComments)*
+    Normal mode. Same as |:Sidecar-comments|.
+
+<Plug>(SidecarExport)                                  *<Plug>(SidecarExport)*
+    Normal mode. Same as |:Sidecar-export|.
+
+==============================================================================
+LUA API                                                          *sidecar-api*
+
+Only `require("sidecar")` is public. Every function loads the settings first.
+
+sidecar.setup({data})                                    |sidecar.setup()|
+
+sidecar.review()                                           *sidecar.review()*
+    Same as |:Sidecar-review|.
+
+sidecar.next()                                               *sidecar.next()*
+    Same as |:Sidecar-next|.
+
+sidecar.prev()                                               *sidecar.prev()*
+    Same as |:Sidecar-prev|.
+
+sidecar.done()                                               *sidecar.done()*
+    Same as |:Sidecar-done|.
+
+sidecar.checklist()                                     *sidecar.checklist()*
+    Same as |:Sidecar-checklist|.
+
+sidecar.toggle_reviewed()                         *sidecar.toggle_reviewed()*
+    Same as |:Sidecar-toggle|.
+
+sidecar.toggle_diff({bufnr})                          *sidecar.toggle_diff()*
+    Show or hide the inline diff of {bufnr} (default: current buffer).
+
+sidecar.comment({range})                                  *sidecar.comment()*
+    Same as |:Sidecar-comment|. {range} is optional:
+    `{ first_line = 2, last_line = 4, column = 1 }` (all 1-based).
+
+sidecar.delete_comment()                           *sidecar.delete_comment()*
+    Same as |:Sidecar-comment-delete|.
+
+sidecar.list_comments()                             *sidecar.list_comments()*
+    Same as |:Sidecar-comments|.
+
+sidecar.clear_comments()                           *sidecar.clear_comments()*
+    Same as |:Sidecar-comments-clear|.
+
+sidecar.refresh_comments({bufnr})                *sidecar.refresh_comments()*
+    Draw the saved comments of {bufnr} (default: current buffer) again.
+    sidecar calls this when a file with comments is opened.
+
+sidecar.export({lens})                                     *sidecar.export()*
+    Same as |:Sidecar-export|. {lens} is optional: `"review"` or `"notes"`.
+
+==============================================================================
+HIGHLIGHTS                                                *sidecar-highlights*
+
+SidecarDiffAdd          Added and changed lines. Links to |hl-DiffAdd|.
+SidecarDiffDelete       Deleted lines. Links to |hl-DiffDelete|.
+SidecarComment          The comment sign. Links to `DiagnosticInfo`.
+SidecarCommentStale     The sign, border, and title of stale comments.
+                        Links to `DiagnosticWarn`.
+SidecarCommentBorder    The border of comment boxes. Links to
+                        |hl-FloatBorder|.
+SidecarCommentTitle     The title of comment boxes. Links to |hl-FloatTitle|.
+SidecarCommentText      The text in comment boxes. Links to |hl-NormalFloat|.
+SidecarChecklistReviewed
+                        The `✓` mark of a reviewed file in the snacks
+                        checklist picker. Links to |hl-DiagnosticOk|.
+SidecarChecklistPending The `—` mark of a file still to review in the snacks
+                        checklist picker. Links to `Comment`.
+SidecarChecklistStatus  The file status (`modified`, `untracked`, ...) in the
+                        snacks checklist picker. The colors of `Comment`, in
+                        italics.
+
+==============================================================================
+STORAGE                                                      *sidecar-storage*
+
+sidecar keeps its data in the repository's git directory, so it never shows
+up in `git status` or in the checklist:
+
+    `<git-dir>/sidecar/reviewed.json`   Reviewed files and their content hash.
+    `<git-dir>/sidecar/comments.json`   Every comment.
+    `<git-dir>/sidecar/review.md`       The last export.
+
+Comment positions are saved whenever you write a buffer that has comments.
+
+ vim:tw=78:ts=8:ft=help:norl:

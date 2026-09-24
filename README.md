@@ -1,0 +1,120 @@
+# sidecar.nvim
+
+Review an AI agent's changes without leaving Neovim.
+
+- **Checklist**: every changed, added, deleted, renamed and untracked file in the quickfix list (or
+  [trouble.nvim](https://github.com/folke/trouble.nvim), or the [snacks.nvim](https://github.com/folke/snacks.nvim)
+  picker). Reviewed files stay checked until their content changes.
+- **Inline diff**: every hunk of a file at once. Deleted lines show as virtual lines above the new code and stay
+  visible while you move. No gitsigns needed.
+- **Comments**: notes attached to a file, a line range and a column, drawn in a box under the code (never in it)
+  with a `c` in the sign column. Export them all as one block to paste into the agent.
+
+Changes are compared to `HEAD` (staged, unstaged and untracked). Needs Neovim 0.10+ and `git`.
+
+## Installation
+
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{ "skarchr/sidecar.nvim" }
+```
+
+No `setup()` call is needed, and the plugin loads itself lazily. See `:help sidecar-configuration` to change
+settings, for example to use Trouble:
+
+```lua
+vim.g.sidecar_configuration = { checklist = { provider = "trouble" } }
+```
+
+Or the snacks picker. It closes when you pick a file, so bind `<Plug>(SidecarChecklist)` to bring it back. The picker
+has a `sidecar_toggle_reviewed` action you can bind (see `:help sidecar-config-checklist.snacks`):
+
+```lua
+vim.g.sidecar_configuration = {
+    checklist = {
+        provider = "snacks",
+        snacks = { win = { list = { keys = { ["<C-x>"] = "sidecar_toggle_reviewed" } } } },
+    },
+}
+```
+
+sidecar never creates key mappings. A suggested set:
+
+```lua
+vim.keymap.set("n", "]r", "<Plug>(SidecarNext)")
+vim.keymap.set("n", "[r", "<Plug>(SidecarPrev)")
+vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
+vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
+vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
+vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
+vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
+vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
+vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
+```
+
+## Usage
+
+| Command                     | Mapping                         | Description                                                    |
+| --------------------------- | ------------------------------- | -------------------------------------------------------------- |
+| `:Sidecar review`           |                                 | List changed files and show their diffs when you enter them.   |
+| `:Sidecar next`             | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
+| `:Sidecar prev`             | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
+| `:Sidecar checklist`        | `<Plug>(SidecarChecklist)`      | Show the checklist again (e.g. after the picker closed).       |
+| `:Sidecar done`             |                                 | End the review and hide the diffs.                             |
+| `:Sidecar toggle`           | `<Plug>(SidecarToggleReviewed)` | Toggle the reviewed mark of a file.                            |
+| `:Sidecar diff`             | `<Plug>(SidecarToggleDiff)`     | Show or hide the inline diff of the current buffer.            |
+| `:[range]Sidecar comment`   | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
+| `:Sidecar comment delete`   | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
+| `:Sidecar comments`         | `<Plug>(SidecarComments)`       | List every comment (quickfix, Trouble, or snacks picker).      |
+| `:Sidecar comments clear`   |                                 | Delete every comment (asks first).                             |
+| `:Sidecar export [lens]`    | `<Plug>(SidecarExport)`         | Copy all comments as agent feedback or as notes.               |
+
+The export has two lenses. During a review session (`:Sidecar review`) it is feedback for the agent; otherwise it is
+your own notes on things to improve, headed `Notes on things to improve:`. Force one with `:Sidecar export review` or
+`:Sidecar export notes`, and change either heading with `export.header.review` / `export.header.notes`. A review export
+looks like this:
+
+```
+Please address these review comments:
+
+1. lua/foo.lua:10-14 (col 5)
+   Rename this, it shadows the module.
+2. lua/foo.lua:40
+   Missing nil check.
+```
+
+Data lives in `<git-dir>/sidecar/`, so it never shows up in `git status`. See `:help sidecar` for everything else.
+
+## Development
+
+```sh
+luarocks --lua-version 5.1 install busted     # once
+luarocks --lua-version 5.1 install luacheck   # once
+make test                 # run unit tests
+make luacheck             # lint
+make stylua               # format
+make llscheck             # type check (needs llscheck + lua-language-server)
+```
+
+## Layout
+
+```
+plugin/sidecar.lua              -- :Sidecar command, <Plug> mappings, comment restore autocmd
+lua/sidecar/init.lua            -- public API
+lua/sidecar/types.lua           -- LuaCATS type annotations
+lua/sidecar/health.lua          -- :checkhealth sidecar
+lua/sidecar/_core/              -- private helpers (configuration, git, storage, lists, highlights)
+lua/sidecar/_commands/{name}/   -- checklist, diff, comment, export, review
+spec/                           -- busted unit tests (spec/helpers/repo.lua makes temp git repos)
+doc/sidecar.txt                 -- :help sidecar
+```
+
+## Credits
+
+This project started from [nvim-best-practices-plugin-template](https://github.com/ColinKennedy/nvim-best-practices-plugin-template)
+(MIT, Copyright (c) 2023 Ellison) and follows [nvim-best-practices](https://github.com/lumen-oss/nvim-best-practices).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

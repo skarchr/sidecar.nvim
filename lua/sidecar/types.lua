@@ -1,0 +1,114 @@
+--- Type annotations shared across `sidecar`. Never `require`d at runtime.
+---
+---@meta
+
+---@class sidecar.Configuration
+---    The user settings for this plugin.
+---@field checklist sidecar.ConfigurationChecklist?
+---    Settings for the changed-files checklist.
+---@field diff sidecar.ConfigurationDiff?
+---    Settings for the inline diff.
+---@field comment sidecar.ConfigurationComment?
+---    Settings for review comments.
+---@field export sidecar.ConfigurationExport?
+---    Settings for `:Sidecar export`.
+
+---@class sidecar.ResolvedConfiguration
+---    The user settings merged over the defaults, so every field is set.
+---@field checklist { provider: sidecar.ListProvider, snacks: table }
+---@field diff { debounce_ms: integer }
+---@field comment { border: string | string[], width: integer, height: integer, sign: string | false }
+---@field export { header: { review: string, notes: string }, include_snippet: boolean, register: string }
+
+---@alias sidecar.ListProvider "quickfix" | "trouble" | "snacks"
+
+---@alias sidecar.ExportLens
+---| "review" # Feedback for an AI agent to act on.
+---| "notes" # Your own notes on things to improve, not addressed to anyone.
+
+---@class sidecar.ConfigurationChecklist
+---@field provider sidecar.ListProvider?
+---    Where lists are shown: the built-in quickfix window, folke/trouble.nvim, or the folke/snacks.nvim picker.
+---@field snacks table?
+---    Extra `snacks.picker.Config` options merged into the picker when `provider` is `"snacks"`.
+
+---@class sidecar.ConfigurationDiff
+---@field debounce_ms integer?
+---    Milliseconds to wait after a text change before redrawing the inline diff.
+
+---@class sidecar.ConfigurationComment
+---@field border (string | string[])?
+---    The border of the comment editor window. See `:help nvim_open_win()`.
+---@field width integer?
+---    The maximum width of the comment editor window.
+---@field height integer?
+---    The height of the comment editor window.
+---@field sign (string | false)?
+---    The sign shown in the sign column next to each comment (1 or 2 cells). `false` hides it.
+
+---@class sidecar.ConfigurationExport
+---@field header sidecar.ConfigurationExportHeader?
+---    The first line of the exported text, per lens.
+---@field include_snippet boolean?
+---    Add the commented code lines to each exported comment.
+---@field register string?
+---    The register that receives the exported text.
+
+---@class sidecar.ConfigurationExportHeader
+---@field review string?
+---    The first line when exporting during a review session, or with the `review` lens.
+---@field notes string?
+---    The first line when exporting outside a review session, or with the `notes` lens.
+
+---@class sidecar.Subcommand
+---    One `:Sidecar {name}` entry.
+---@field run fun(arguments: string[], options: table): nil
+---    Execute the subcommand with the remaining arguments and the `:command` options.
+---@field complete (fun(prefix: string): string[])?
+---    Return completion candidates for the text being typed.
+
+---@alias sidecar.FileStatus "modified" | "added" | "deleted" | "renamed" | "untracked"
+
+---@class sidecar.ChangedFile
+---    One file reported by `git status`.
+---@field path string
+---    The path relative to the repository root.
+---@field status sidecar.FileStatus
+---    What happened to the file.
+---@field old_path string?
+---    The previous path of a renamed file.
+
+---@class sidecar.ChecklistEntry: sidecar.ChangedFile
+---    One file in the review checklist.
+---@field absolute string
+---    The absolute path of the file.
+---@field hash string
+---    The content hash of the file (`"deleted"` for deleted files).
+---@field reviewed boolean
+---    True when the file was marked reviewed and has not changed since.
+
+---@class sidecar.CommentRange
+---    The code a comment points at. All values are 1-based.
+---@field first_line integer
+---    The first commented line.
+---@field last_line integer
+---    The last commented line.
+---@field column integer
+---    The column the comment points at.
+
+---@class sidecar.Comment
+---    One review comment.
+---@field id integer
+---    Unique within the repository.
+---@field path string
+---    The file path relative to the repository root.
+---@field start_line integer
+---    The first commented line (1-based).
+---@field end_line integer
+---    The last commented line (1-based).
+---@field col integer
+---    The commented column (1-based).
+---@field body string
+---    The comment text. May span several lines.
+---@field anchor_text string
+---    The text of `start_line` when the comment was written. Used to detect stale comments.

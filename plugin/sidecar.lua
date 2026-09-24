@@ -1,0 +1,238 @@
+--- All `sidecar` command definitions.
+---
+--- Keep this file small: it runs on every Neovim startup, so it only
+--- registers commands and mappings. Everything else is lazy-loaded from `lua/`.
+
+if vim.g.loaded_sidecar then
+    return
+end
+
+vim.g.loaded_sidecar = true
+
+--- Build a subcommand that takes no arguments.
+---
+---@param name string The subcommand name, used in error messages.
+---@param callback fun(): nil The function to run.
+---@return sidecar.Subcommand # The subcommand.
+local function _without_arguments(name, callback)
+    return {
+        run = function(arguments)
+            if #arguments > 0 then
+                vim.notify(
+                    string.format('Sidecar %s: Unexpected argument "%s".', name, arguments[1]),
+                    vim.log.levels.ERROR
+                )
+
+                return
+            end
+
+            callback()
+        end,
+    }
+end
+
+--- Build a subcommand with one optional argument.
+---
+---@param name string The subcommand name, used in error messages.
+---@param default fun(options: table): nil Runs when no argument is given.
+---@param choices table<string, fun(): nil> Runs the function named by the argument.
+---@return sidecar.Subcommand # The subcommand.
+local function _with_choices(name, default, choices)
+    return {
+        run = function(arguments, options)
+            if #arguments == 0 then
+                default(options)
+
+                return
+            end
+
+            local choice = choices[arguments[1]]
+
+            if not choice or #arguments > 1 then
+                vim.notify(
+                    string.format('Sidecar %s: Unknown argument "%s".', name, table.concat(arguments, " ")),
+                    vim.log.levels.ERROR
+                )
+
+                return
+            end
+
+            choice()
+        end,
+        complete = function(prefix)
+            return vim.tbl_filter(function(word)
+                return vim.startswith(word, prefix)
+            end, vim.tbl_keys(choices))
+        end,
+    }
+end
+
+---@type table<string, sidecar.Subcommand>
+local _SUBCOMMANDS = {
+    review = _without_arguments("review", function()
+        require("sidecar").review()
+    end),
+    next = _without_arguments("next", function()
+        require("sidecar").next()
+    end),
+    prev = _without_arguments("prev", function()
+        require("sidecar").prev()
+    end),
+    done = _without_arguments("done", function()
+        require("sidecar").done()
+    end),
+    checklist = _without_arguments("checklist", function()
+        require("sidecar").checklist()
+    end),
+    toggle = _without_arguments("toggle", function()
+        require("sidecar").toggle_reviewed()
+    end),
+    diff = _without_arguments("diff", function()
+        require("sidecar").toggle_diff()
+    end),
+    comment = _with_choices("comment", function(options)
+        local range = nil
+
+        if options.range > 0 then
+            -- Only trust the column of '< when the command came from a visual selection.
+            local from_visual = vim.fn.line("'<") == options.line1 and vim.fn.line("'>") == options.line2
+            range = {
+                first_line = options.line1,
+                last_line = options.line2,
+                column = from_visual and vim.fn.col("'<") or 1,
+            }
+        end
+
+        require("sidecar").comment(range)
+    end, {
+        delete = function()
+            require("sidecar").delete_comment()
+        end,
+    }),
+    comments = _with_choices("comments", function()
+        require("sidecar").list_comments()
+    end, {
+        clear = function()
+            require("sidecar").clear_comments()
+        end,
+    }),
+    export = _with_choices("export", function()
+        require("sidecar").export()
+    end, {
+        review = function()
+            require("sidecar").export("review")
+        end,
+        notes = function()
+            require("sidecar").export("notes")
+        end,
+    }),
+}
+
+vim.api.nvim_create_user_command("Sidecar", function(options)
+    local name = options.fargs[1]
+    local subcommand = _SUBCOMMANDS[name]
+
+    if not subcommand then
+        vim.notify(string.format('Sidecar: Unknown subcommand "%s".', name or ""), vim.log.levels.ERROR)
+
+        return
+    end
+
+    subcommand.run(vim.list_slice(options.fargs, 2), options)
+end, {
+    nargs = "+",
+    range = true,
+    desc = "Run a sidecar subcommand.",
+    complete = function(arg_lead, command_line, _)
+        local name, subcommand_arg_lead = command_line:match("^[%s%d,'<>]*Sidecar[!]*%s+(%S+)%s+(.*)$")
+
+        if name and subcommand_arg_lead and _SUBCOMMANDS[name] and _SUBCOMMANDS[name].complete then
+            return _SUBCOMMANDS[name].complete(subcommand_arg_lead)
+        end
+
+        if command_line:match("^[%s%d,'<>]*Sidecar[!]*%s+%S*$") then
+            return vim.tbl_filter(function(key)
+                return vim.startswith(key, arg_lead)
+            end, vim.tbl_keys(_SUBCOMMANDS))
+        end
+
+        return {}
+    end,
+})
+
+vim.keymap.set("n", "<Plug>(SidecarNext)", function()
+    require("sidecar").next()
+end, { desc = "Sidecar: Mark the file reviewed and open the next unreviewed file." })
+
+vim.keymap.set("n", "<Plug>(SidecarPrev)", function()
+    require("sidecar").prev()
+end, { desc = "Sidecar: Open the previous file in the review checklist." })
+
+vim.keymap.set("n", "<Plug>(SidecarChecklist)", function()
+    require("sidecar").checklist()
+end, { desc = "Sidecar: Show the review checklist again." })
+
+vim.keymap.set("n", "<Plug>(SidecarToggleReviewed)", function()
+    require("sidecar").toggle_reviewed()
+end, { desc = "Sidecar: Toggle the reviewed mark of the file." })
+
+vim.keymap.set("n", "<Plug>(SidecarToggleDiff)", function()
+    require("sidecar").toggle_diff()
+end, { desc = "Sidecar: Show or hide the inline diff." })
+
+vim.keymap.set("n", "<Plug>(SidecarComment)", function()
+    require("sidecar").comment()
+end, { desc = "Sidecar: Comment on the cursor line." })
+
+vim.keymap.set("x", "<Plug>(SidecarComment)", function()
+    local start = vim.fn.getpos("v")
+    local finish = vim.fn.getpos(".")
+
+    if start[2] > finish[2] or (start[2] == finish[2] and start[3] > finish[3]) then
+        start, finish = finish, start
+    end
+
+    local column = vim.fn.mode() == "V" and 1 or start[3]
+    vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+
+    require("sidecar").comment({ first_line = start[2], last_line = finish[2], column = column })
+end, { desc = "Sidecar: Comment on the selected lines." })
+
+vim.keymap.set("n", "<Plug>(SidecarCommentDelete)", function()
+    require("sidecar").delete_comment()
+end, { desc = "Sidecar: Delete the comment on the cursor line." })
+
+vim.keymap.set("n", "<Plug>(SidecarComments)", function()
+    require("sidecar").list_comments()
+end, { desc = "Sidecar: List every review comment." })
+
+vim.keymap.set("n", "<Plug>(SidecarExport)", function()
+    require("sidecar").export()
+end, { desc = "Sidecar: Copy all comments for the agent." })
+
+-- Draw saved comments when a file opens. Stay cheap: only load the plugin
+-- when the repository actually has sidecar comments.
+vim.api.nvim_create_autocmd("BufReadPost", {
+    group = vim.api.nvim_create_augroup("sidecar_comments_restore", { clear = true }),
+    desc = "Sidecar: Show saved review comments.",
+    callback = function(arguments)
+        local path = vim.api.nvim_buf_get_name(arguments.buf)
+
+        if path == "" or vim.bo[arguments.buf].buftype ~= "" then
+            return
+        end
+
+        local dot_git = vim.fs.find(".git", { upward = true, path = vim.fs.dirname(path) })[1]
+
+        if not dot_git then
+            return
+        end
+
+        -- A `.git` file means a worktree; its git directory is elsewhere, so let the plugin look.
+        if vim.fn.isdirectory(dot_git) == 1 and vim.fn.filereadable(dot_git .. "/sidecar/comments.json") == 0 then
+            return
+        end
+
+        require("sidecar").refresh_comments(arguments.buf)
+    end,
+})
