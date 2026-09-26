@@ -201,6 +201,7 @@ function M.refresh(index)
     _ENTRIES = entries
     _LIST_ID = list.set(_LIST_ID, M.TITLE, _to_items(entries), index)
     sidebar.update("checklist")
+    vim.cmd.redrawstatus({ bang = true })
 
     return entries
 end

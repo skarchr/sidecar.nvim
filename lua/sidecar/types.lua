@@ -161,6 +161,15 @@
 ---@field reviewed boolean
 ---    True when the file was marked reviewed and has not changed since.
 
+---@class sidecar.ReviewStatus
+---    The progress of a running review, from `require("sidecar").status()`.
+---@field reviewed integer
+---    How many files are marked reviewed.
+---@field total integer
+---    How many files are in the checklist.
+---@field current boolean?
+---    Whether the buffer's file is reviewed, or nil if it is not in the checklist.
+
 ---@class sidecar.CommentRange
 ---    The code a comment points at. All values are 1-based.
 ---@field first_line integer

@@ -56,6 +56,8 @@ A suggested set of mappings (sidecar never creates mappings for you):
     vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
     vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 <
+To see in your statusline that a review is running, see |sidecar-statusline|.
+
 ==============================================================================
 CONFIGURATION                                          *sidecar-configuration*
 
@@ -395,7 +397,8 @@ sidecar defines these mappings but never binds them to keys. See
 ==============================================================================
 LUA API                                                          *sidecar-api*
 
-Only `require("sidecar")` is public. Every function loads the settings first.
+Only `require("sidecar")` is public. Every function except |sidecar.status()|
+loads the settings first.
 
 sidecar.setup({data})                                    |sidecar.setup()|
 
@@ -413,6 +416,18 @@ sidecar.done()                                               *sidecar.done()*
 
 sidecar.checklist()                                     *sidecar.checklist()*
     Same as |:Sidecar-checklist|.
+
+sidecar.status({bufnr})                                     *sidecar.status()*
+    Return the progress of the running review, or `nil` when no review is
+    running. The result is a table:
+        reviewed    How many files are marked reviewed.
+        total       How many files are in the checklist.
+        current     Whether the file of {bufnr} (default: current buffer) is
+                    reviewed: `true`, `false`, or `nil` when it is not in the
+                    checklist.
+    It is cheap enough to call on every redraw, and loads nothing when no
+    review was started. sidecar redraws the statuslines when the progress
+    changes. See |sidecar-statusline|.
 
 sidecar.toggle_reviewed()                         *sidecar.toggle_reviewed()*
     Same as |:Sidecar-toggle|.
@@ -439,6 +454,45 @@ sidecar.refresh_comments({bufnr})                *sidecar.refresh_comments()*
 
 sidecar.export({lens})                                     *sidecar.export()*
     Same as |:Sidecar-export|. {lens} is optional: `"review"` or `"notes"`.
+
+STATUSLINE                                                *sidecar-statusline*
+
+Use |sidecar.status()| to show that you are in a review. This lualine
+component shows `󰈈 1/4 ✓`: the reviewed count, and `✓` or `—` for the current
+file when it is in the checklist. It hides itself when no review is running.
+>lua
+    require("lualine").setup({
+        sections = {
+            lualine_x = {
+                {
+                    function()
+                        local status = require("sidecar").status()
+                        local mark = ""
+
+                        if status.current ~= nil then
+                            mark = status.current and " ✓" or " —"
+                        end
+
+                        return string.format("󰈈 %d/%d%s", status.reviewed, status.total, mark)
+                    end,
+                    cond = function()
+                        return require("sidecar").status() ~= nil
+                    end,
+                },
+            },
+        },
+    })
+<
+Without a statusline plugin:
+>lua
+    function _G.sidecar_statusline()
+        local status = require("sidecar").status()
+
+        return status and string.format(" review %d/%d ", status.reviewed, status.total) or ""
+    end
+
+    vim.o.statusline = "%f %m%=%{v:lua.sidecar_statusline()} %l:%c"
+<
 
 ==============================================================================
 HIGHLIGHTS                                                *sidecar-highlights*

@@ -98,6 +98,30 @@ Please address these review comments:
    Missing nil check.
 ```
 
+### Statusline
+
+`require("sidecar").status()` returns `{ reviewed, total, current }` while a review is running and `nil` otherwise, so
+your statusline can show that you are in review mode. For example, a lualine component that shows `󰈈 1/4 ✓` (`✓` or
+`—` is the current file's mark):
+
+```lua
+{
+    function()
+        local status = require("sidecar").status()
+        local mark = ""
+
+        if status.current ~= nil then
+            mark = status.current and " ✓" or " —"
+        end
+
+        return string.format("󰈈 %d/%d%s", status.reviewed, status.total, mark)
+    end,
+    cond = function()
+        return require("sidecar").status() ~= nil
+    end,
+},
+```
+
 Data lives in `<git-dir>/sidecar/`, so it never shows up in `git status`. See `:help sidecar` for everything else.
 
 ## Development

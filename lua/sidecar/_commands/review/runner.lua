@@ -63,6 +63,8 @@ function M.start()
             _enable_diff_if_listed(bufnr)
         end
     end
+
+    vim.cmd.redrawstatus({ bang = true })
 end
 
 --- Mark the current file reviewed and open the next unreviewed file.
@@ -144,6 +146,7 @@ function M.done()
         sidebar.close()
     end
 
+    vim.cmd.redrawstatus({ bang = true })
     vim.notify("Sidecar: Review ended.", vim.log.levels.INFO)
 end
 
@@ -152,6 +155,29 @@ end
 ---@return boolean # True if a session is running.
 function M.is_active()
     return _AUGROUP ~= nil
+end
+
+--- Summarize the running review for a statusline.
+---
+---@param bufnr integer The buffer whose reviewed mark to report.
+---@return sidecar.ReviewStatus? # The progress, or nil if no review is running.
+function M.status(bufnr)
+    if not M.is_active() then
+        return nil
+    end
+
+    local entries = checklist.entries()
+    local reviewed = #vim.tbl_filter(function(entry)
+        return entry.reviewed
+    end, entries)
+    local index = checklist.find(bufnr)
+    local current = nil
+
+    if index then
+        current = entries[index].reviewed
+    end
+
+    return { reviewed = reviewed, total = #entries, current = current }
 end
 
 return M

@@ -49,6 +49,22 @@ function M.checklist()
     require("sidecar._commands.review.runner").show()
 end
 
+--- Summarize the running review, e.g. to show review mode in a statusline.
+---
+--- Cheap enough to call on every redraw: it loads nothing when no review was started.
+---
+---@param bufnr integer? The buffer whose reviewed mark to report. Defaults to the current buffer.
+---@return sidecar.ReviewStatus? # The progress, or nil if no review is running.
+function M.status(bufnr)
+    local runner = package.loaded["sidecar._commands.review.runner"]
+
+    if not runner then
+        return nil
+    end
+
+    return runner.status(bufnr or vim.api.nvim_get_current_buf())
+end
+
 --- Toggle the reviewed mark of the current file, or of the checklist entry under the cursor.
 function M.toggle_reviewed()
     _initialize()

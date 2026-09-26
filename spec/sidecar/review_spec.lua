@@ -149,4 +149,41 @@ describe("review session", function()
         vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
         assert.is_false(diff.is_enabled(vim.api.nvim_get_current_buf()))
     end)
+
+    describe("status", function()
+        it("is nil when no review is running", function()
+            assert.is_nil(require("sidecar").status())
+        end)
+
+        it("counts the reviewed files while a review runs", function()
+            require("sidecar").review()
+
+            assert.same({ reviewed = 0, total = 2 }, require("sidecar").status())
+        end)
+
+        it("reports the reviewed mark of the current file or of a given buffer", function()
+            require("sidecar").review()
+            require("sidecar").next()
+            local first = vim.api.nvim_get_current_buf()
+
+            assert.same({ reviewed = 0, total = 2, current = false }, require("sidecar").status())
+
+            require("sidecar").toggle_reviewed()
+
+            assert.same({ reviewed = 1, total = 2, current = true }, require("sidecar").status())
+
+            vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+
+            assert.is_false(require("sidecar").status().current)
+            assert.is_true(require("sidecar").status(first).current)
+        end)
+
+        it("is nil again after the review ends", function()
+            require("sidecar").review()
+
+            require("sidecar").done()
+
+            assert.is_nil(require("sidecar").status())
+        end)
+    end)
 end)
