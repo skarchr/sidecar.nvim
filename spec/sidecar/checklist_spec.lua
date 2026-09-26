@@ -28,7 +28,7 @@ describe("checklist", function()
 
     before_each(function()
         configuration.reset()
-        vim.g.sidecar_configuration = nil
+        vim.g.sidecar_configuration = { checklist = { provider = "quickfix" } }
         checklist.reset()
         messages = repo.capture_notifications()
         root = repo.create({

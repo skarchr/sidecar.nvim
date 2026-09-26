@@ -5,7 +5,17 @@ local M = {}
 ---@type sidecar.ResolvedConfiguration
 M.DEFAULTS = {
     checklist = {
-        provider = "quickfix",
+        provider = "sidebar",
+        sidebar = {
+            position = "right",
+            width = 40,
+            keys = {
+                open = "<CR>",
+                toggle_reviewed = "<Space>",
+                refresh = "R",
+                close = "q",
+            },
+        },
         snacks = {},
     },
     diff = {

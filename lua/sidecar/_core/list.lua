@@ -1,4 +1,4 @@
---- Show `sidecar` lists in the quickfix list, folke/trouble.nvim, or the folke/snacks.nvim picker.
+--- Show `sidecar` lists in the sidebar, the quickfix list, folke/trouble.nvim, or the folke/snacks.nvim picker.
 
 local M = {}
 
@@ -44,12 +44,20 @@ end
 --- Open the list `id` with the configured provider.
 ---
 ---@param id integer The quickfix list id.
----@param snacks_options table? Extra snacks picker options, e.g. `actions` and `format`.
-function M.open(id, snacks_options)
+---@param options sidecar.ListOptions How the providers show the list.
+function M.open(id, options)
     M.make_current(id)
 
     local configuration = require("sidecar._core.configuration")
     local provider = configuration.DATA.checklist.provider
+
+    if provider == "sidebar" then
+        require("sidecar._core.sidebar").show(options.sidebar)
+
+        return
+    end
+
+    local snacks_options = options.snacks
 
     if provider == "snacks" then
         local ok, snacks = pcall(require, "snacks")
@@ -64,9 +72,9 @@ function M.open(id, snacks_options)
         end
 
         -- The picker reads the current quickfix list, which `make_current` selected above.
-        local options = { title = vim.fn.getqflist({ id = id, title = 0 }).title, actions = {} }
+        local defaults = { title = vim.fn.getqflist({ id = id, title = 0 }).title, actions = {} }
         local user_options = configuration.DATA.checklist.snacks
-        local merged = vim.tbl_deep_extend("force", options, snacks_options or {}, user_options)
+        local merged = vim.tbl_deep_extend("force", defaults, snacks_options or {}, user_options)
 
         -- Run both `on_show` callbacks: ours first, then the user's, instead of letting the user's replace ours.
         local own_on_show = snacks_options and snacks_options.on_show

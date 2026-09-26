@@ -15,6 +15,12 @@ local function _link_groups()
     vim.api.nvim_set_hl(0, "SidecarCommentText", { link = "NormalFloat", default = true })
     vim.api.nvim_set_hl(0, "SidecarChecklistReviewed", { link = "DiagnosticOk", default = true })
     vim.api.nvim_set_hl(0, "SidecarChecklistPending", { link = "Comment", default = true })
+    vim.api.nvim_set_hl(0, "SidecarSidebarTitle", { link = "Title", default = true })
+    vim.api.nvim_set_hl(0, "SidecarSidebarDirectory", { link = "Directory", default = true })
+    vim.api.nvim_set_hl(0, "SidecarSidebarFold", { link = "NonText", default = true })
+    vim.api.nvim_set_hl(0, "SidecarSidebarAdded", { link = "Added", default = true })
+    vim.api.nvim_set_hl(0, "SidecarSidebarChanged", { link = "Changed", default = true })
+    vim.api.nvim_set_hl(0, "SidecarSidebarRemoved", { link = "Removed", default = true })
 
     -- A link cannot add italics, so copy the colors of `Comment` instead.
     local comment = vim.api.nvim_get_hl(0, { name = "Comment", link = false })

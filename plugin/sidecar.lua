@@ -170,7 +170,7 @@ end, { desc = "Sidecar: Open the previous file in the review checklist." })
 
 vim.keymap.set("n", "<Plug>(SidecarChecklist)", function()
     require("sidecar").checklist()
-end, { desc = "Sidecar: Show the review checklist again." })
+end, { desc = "Sidecar: Show or hide the review checklist." })
 
 vim.keymap.set("n", "<Plug>(SidecarToggleReviewed)", function()
     require("sidecar").toggle_reviewed()
@@ -204,7 +204,7 @@ end, { desc = "Sidecar: Delete the comment on the cursor line." })
 
 vim.keymap.set("n", "<Plug>(SidecarComments)", function()
     require("sidecar").list_comments()
-end, { desc = "Sidecar: List every review comment." })
+end, { desc = "Sidecar: Show or hide every review comment." })
 
 vim.keymap.set("n", "<Plug>(SidecarExport)", function()
     require("sidecar").export()

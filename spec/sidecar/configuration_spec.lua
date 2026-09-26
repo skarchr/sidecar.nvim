@@ -74,8 +74,41 @@ describe("health", function()
 
     it("reports an unknown provider", function()
         assert.same(
-            { 'checklist.provider: expected "quickfix", "trouble", or "snacks", got "fzf".' },
+            { 'checklist.provider: expected "sidebar", "quickfix", "trouble", or "snacks", got "fzf".' },
             get_issues({ checklist = { provider = "fzf" } })
+        )
+    end)
+
+    it("uses the sidebar by default", function()
+        assert.equal("sidebar", configuration.resolve_data({}).checklist.provider)
+    end)
+
+    it("accepts the quickfix provider and sidebar keys that are turned off", function()
+        assert.same({}, get_issues({ checklist = { provider = "quickfix", sidebar = { keys = { refresh = false } } } }))
+    end)
+
+    it("reports a sidebar position other than left or right", function()
+        assert.same(
+            { 'checklist.sidebar.position: expected "left" or "right", got "top".' },
+            get_issues({ checklist = { sidebar = { position = "top" } } })
+        )
+    end)
+
+    it("reports a sidebar that is too narrow", function()
+        assert.same(
+            { "checklist.sidebar.width: expected an integer >= 10, got 5." },
+            get_issues({ checklist = { sidebar = { width = 5 } } })
+        )
+    end)
+
+    it("reports unknown sidebar keys and keys that are not strings", function()
+        assert.same(
+            { 'checklist.sidebar.keys: expected one of open, toggle_reviewed, refresh, close, got "fold".' },
+            get_issues({ checklist = { sidebar = { keys = { fold = "z" } } } })
+        )
+        assert.same(
+            { "checklist.sidebar.keys.open: expected a key or false, got true." },
+            get_issues({ checklist = { sidebar = { keys = { open = true } } } })
         )
     end)
 

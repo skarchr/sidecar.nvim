@@ -18,9 +18,9 @@ INTRODUCTION                                            *sidecar-introduction*
 sidecar helps you review what an agent changed in a git repository:
 
 - A checklist of every changed, added, deleted, renamed, and untracked file,
-  shown in the quickfix list (or folke/trouble.nvim, or the folke/snacks.nvim
-  picker). Files you mark as
-  reviewed stay marked until their content changes again.
+  shown as a tree in a sidebar (or in the quickfix list, folke/trouble.nvim,
+  or the folke/snacks.nvim picker). Files you mark as reviewed stay marked
+  until their content changes again.
 - An inline diff that shows every change of a file at once: deleted lines as
   virtual lines, added and changed lines highlighted. It stays visible while
   you move around.
@@ -35,8 +35,8 @@ sidecar needs Neovim 0.10 or newer and `git`. gitsigns.nvim is not needed.
 ==============================================================================
 WORKFLOW                                                    *sidecar-workflow*
 
-1. Run |:Sidecar-review|. The checklist opens and every listed file shows its
-   inline diff when you enter it.
+1. Run |:Sidecar-review|. The checklist opens in the sidebar and every listed
+   file shows its inline diff when you enter it.
 2. Press your |<Plug>(SidecarNext)| key to open the first file. Press it again
    when you are done with a file: it marks the file reviewed and opens the
    next unreviewed one.
@@ -77,7 +77,17 @@ Every option with its default:
 >lua
     {
         checklist = {
-            provider = "quickfix",
+            provider = "sidebar",
+            sidebar = {
+                position = "right",
+                width = 40,
+                keys = {
+                    open = "<CR>",
+                    toggle_reviewed = "<Space>",
+                    refresh = "R",
+                    close = "q",
+                },
+            },
             snacks = {},
         },
         diff = {
@@ -101,10 +111,12 @@ Every option with its default:
 <
                                           *sidecar-config-checklist.provider*
 checklist.provider ~
-    Where the checklist and the comment list are shown. `"quickfix"` opens the
-    quickfix window. `"trouble"` fills the quickfix list and opens it with
-    folke/trouble.nvim, which must be installed. `"snacks"` fills the quickfix
-    list and shows it in the folke/snacks.nvim picker, which must be installed.
+    Where the checklist and the comment list are shown. `"sidebar"` (the
+    default) shows them as a tree in a window at the side of the editor (see
+    |sidecar-sidebar|). `"quickfix"` opens the quickfix window. `"trouble"`
+    fills the quickfix list and opens it with folke/trouble.nvim, which must be
+    installed. `"snacks"` fills the quickfix list and shows it in the
+    folke/snacks.nvim picker, which must be installed.
 
     The snacks checklist picker shows each file as
     `<mark> <icon><path> <status>`. The mark is `✓` in
@@ -114,6 +126,47 @@ checklist.provider ~
 
     The snacks picker closes when you pick a file. Use
     |<Plug>(SidecarChecklist)| or |<Plug>(SidecarComments)| to show it again.
+
+                                            *sidecar-config-checklist.sidebar*
+checklist.sidebar ~
+    Settings for the sidebar, used when |sidecar-config-checklist.provider| is
+    `"sidebar"`:
+
+    `position`  `"right"` or `"left"`: the side of the editor it opens on.
+    `width`     The width of the sidebar window. At least 10.
+    `keys`      The keys of the sidebar window. Set a key to `false` to
+              remove it:
+              `open`             Open the file or comment under the cursor
+                                 in the previous window, or fold the
+                                 directory under the cursor.
+              `toggle_reviewed`  Toggle the reviewed mark of the file under
+                                 the cursor, like |:Sidecar-toggle|.
+              `refresh`          Reload the list.
+              `close`            Close the sidebar.
+>lua
+    require("sidecar").setup({
+        checklist = {
+            sidebar = { position = "left", keys = { toggle_reviewed = "x" } },
+        },
+    })
+<
+                                                             *sidecar-sidebar*
+    The checklist lists the changed files as a tree, like lazygit. Folders
+    that only hold one folder are merged (`lua/sidecar`). Each file reads
+    `<mark> <status> <icon><name>`: the mark is `✓` for a reviewed file and
+    `—` otherwise, and the status is `M` (modified), `A` (added), `D`
+    (deleted), `R` (renamed, followed by `← {old path}`), or `??`
+    (untracked). The title line counts the reviewed files.
+
+    The comment list shows the commented files the same way, each followed by
+    its comments as `L{line} {first line of text}`.
+
+    Icons come from echasnovski/mini.icons or nvim-web-devicons when one of
+    them is installed. Otherwise there are none.
+
+    The sidebar opens without moving the cursor. Its cursor follows the file
+    you are editing, and it reloads when you write a file or Neovim gains
+    focus.
 
                                              *sidecar-config-checklist.snacks*
 checklist.snacks ~
@@ -238,16 +291,18 @@ COMMANDS                                                    *sidecar-commands*
 :Sidecar checklist
     Show the checklist again with |sidecar-config-checklist.provider|, e.g.
     after you closed its window or the snacks picker closed. The list is
-    refreshed first. Needs |:Sidecar-review|.
+    refreshed first. When the sidebar shows the checklist, close it instead.
+    Needs |:Sidecar-review|.
 
                                                                *:Sidecar-done*
 :Sidecar done
-    End the review and hide every inline diff.
+    End the review, hide every inline diff, and close the sidebar if it shows
+    the checklist.
 
                                                              *:Sidecar-toggle*
 :Sidecar toggle
     Toggle the reviewed mark of the current file, or of the entry under the
-    cursor in the checklist window.
+    cursor in the checklist window or the sidebar.
 
                                                                *:Sidecar-diff*
 :Sidecar diff
@@ -275,7 +330,8 @@ COMMANDS                                                    *sidecar-commands*
                                                            *:Sidecar-comments*
 :Sidecar comments
     Show every comment of the repository with
-    |sidecar-config-checklist.provider|.
+    |sidecar-config-checklist.provider|. When the sidebar shows the comments,
+    close it instead.
 
 :Sidecar comments clear                              *:Sidecar-comments-clear*
     Delete every comment of the repository, after asking for confirmation.
@@ -397,13 +453,25 @@ SidecarCommentBorder    The border of comment boxes. Links to
 SidecarCommentTitle     The title of comment boxes. Links to |hl-FloatTitle|.
 SidecarCommentText      The text in comment boxes. Links to |hl-NormalFloat|.
 SidecarChecklistReviewed
-                        The `✓` mark of a reviewed file in the snacks
-                        checklist picker. Links to |hl-DiagnosticOk|.
-SidecarChecklistPending The `—` mark of a file still to review in the snacks
-                        checklist picker. Links to `Comment`.
+                        The `✓` mark of a reviewed file in the sidebar and
+                        the snacks checklist picker. Links to
+                        |hl-DiagnosticOk|.
+SidecarChecklistPending The `—` mark of a file still to review, and the name
+                        of a reviewed file in the sidebar. Links to
+                        `Comment`.
 SidecarChecklistStatus  The file status (`modified`, `untracked`, ...) in the
-                        snacks checklist picker. The colors of `Comment`, in
-                        italics.
+                        snacks checklist picker, and counts and old paths in
+                        the sidebar. The colors of `Comment`, in italics.
+SidecarSidebarTitle     The title line of the sidebar. Links to |hl-Title|.
+SidecarSidebarDirectory Directory names in the sidebar. Links to
+                        |hl-Directory|.
+SidecarSidebarFold      The `▼` and `▶` of directories in the sidebar. Links
+                        to |hl-NonText|.
+SidecarSidebarAdded     The `A` and `??` status in the sidebar. Links to
+                        `Added`.
+SidecarSidebarChanged   The `M` and `R` status in the sidebar. Links to
+                        `Changed`.
+SidecarSidebarRemoved   The `D` status in the sidebar. Links to `Removed`.
 
 ==============================================================================
 STORAGE                                                      *sidecar-storage*

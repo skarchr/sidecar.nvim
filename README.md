@@ -20,8 +20,22 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 { "skarchr/sidecar.nvim" }
 ```
 
-No `setup()` call is needed, and the plugin loads itself lazily. See `:help sidecar-configuration` to change
-settings, for example to use Trouble:
+No `setup()` call is needed, and the plugin loads itself lazily.
+
+By default the checklist and the comments show in a sidebar on the right: the changed files as a tree, like lazygit,
+each with a reviewed mark. In the sidebar, `<CR>` opens a file (or folds a folder), `<Space>` toggles the reviewed
+mark, `R` reloads, and `q` closes it. `<Plug>(SidecarChecklist)` toggles it. Icons show when
+[mini.icons](https://github.com/echasnovski/mini.icons) or
+[nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) is installed. See
+`:help sidecar-config-checklist.sidebar` to move it or change its keys.
+
+To use the quickfix list instead (the default before the sidebar existed):
+
+```lua
+vim.g.sidecar_configuration = { checklist = { provider = "quickfix" } }
+```
+
+See `:help sidecar-configuration` for every setting, for example to use Trouble:
 
 ```lua
 vim.g.sidecar_configuration = { checklist = { provider = "trouble" } }
@@ -60,13 +74,13 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 | `:Sidecar review`           |                                 | List changed files and show their diffs when you enter them.   |
 | `:Sidecar next`             | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
 | `:Sidecar prev`             | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
-| `:Sidecar checklist`        | `<Plug>(SidecarChecklist)`      | Show the checklist again (e.g. after the picker closed).       |
+| `:Sidecar checklist`        | `<Plug>(SidecarChecklist)`      | Show or hide the checklist (show again after a picker closed). |
 | `:Sidecar done`             |                                 | End the review and hide the diffs.                             |
 | `:Sidecar toggle`           | `<Plug>(SidecarToggleReviewed)` | Toggle the reviewed mark of a file.                            |
 | `:Sidecar diff`             | `<Plug>(SidecarToggleDiff)`     | Show or hide the inline diff of the current buffer.            |
 | `:[range]Sidecar comment`   | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
 | `:Sidecar comment delete`   | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
-| `:Sidecar comments`         | `<Plug>(SidecarComments)`       | List every comment (quickfix, Trouble, or snacks picker).      |
+| `:Sidecar comments`         | `<Plug>(SidecarComments)`       | Show or hide every comment (sidebar, quickfix, Trouble, ...).  |
 | `:Sidecar comments clear`   |                                 | Delete every comment (asks first).                             |
 | `:Sidecar export [lens]`    | `<Plug>(SidecarExport)`         | Copy all comments as agent feedback or as notes.               |
 
@@ -104,7 +118,7 @@ plugin/sidecar.lua              -- :Sidecar command, <Plug> mappings, comment re
 lua/sidecar/init.lua            -- public API
 lua/sidecar/types.lua           -- LuaCATS type annotations
 lua/sidecar/health.lua          -- :checkhealth sidecar
-lua/sidecar/_core/              -- private helpers (configuration, git, storage, lists, highlights)
+lua/sidecar/_core/              -- private helpers (configuration, git, storage, lists, sidebar, highlights)
 lua/sidecar/_commands/{name}/   -- checklist, diff, comment, export, review
 spec/                           -- busted unit tests (spec/helpers/repo.lua makes temp git repos)
 doc/sidecar.txt                 -- :help sidecar

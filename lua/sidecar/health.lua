@@ -2,7 +2,8 @@
 
 local M = {}
 
-local _PROVIDERS = { quickfix = true, trouble = true, snacks = true }
+local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
+local _SIDEBAR_KEYS = { "open", "toggle_reviewed", "refresh", "close" }
 
 --- Check that `value` is a whole number of at least `minimum`.
 ---
@@ -27,7 +28,33 @@ function M.get_issues(data)
     local provider = data.checklist.provider
 
     if not _PROVIDERS[provider] then
-        add("checklist.provider", provider, '"quickfix", "trouble", or "snacks"')
+        add("checklist.provider", provider, '"sidebar", "quickfix", "trouble", or "snacks"')
+    end
+
+    local sidebar = data.checklist.sidebar
+
+    if type(sidebar) ~= "table" then
+        add("checklist.sidebar", sidebar, "a table")
+    else
+        if sidebar.position ~= "left" and sidebar.position ~= "right" then
+            add("checklist.sidebar.position", sidebar.position, '"left" or "right"')
+        end
+
+        if not _is_integer_at_least(sidebar.width, 10) then
+            add("checklist.sidebar.width", sidebar.width, "an integer >= 10")
+        end
+
+        if type(sidebar.keys) ~= "table" then
+            add("checklist.sidebar.keys", sidebar.keys, "a table of keys")
+        else
+            for name, lhs in pairs(sidebar.keys) do
+                if not vim.list_contains(_SIDEBAR_KEYS, name) then
+                    add("checklist.sidebar.keys", name, "one of " .. table.concat(_SIDEBAR_KEYS, ", "))
+                elseif lhs ~= false and (type(lhs) ~= "string" or lhs == "") then
+                    add("checklist.sidebar.keys." .. name, lhs, "a key or false")
+                end
+            end
+        end
     end
 
     if type(data.checklist.snacks) ~= "table" then
@@ -103,6 +130,17 @@ function M.check()
 
     local configuration = require("sidecar._core.configuration")
     configuration.initialize_data_if_needed()
+
+    if configuration.DATA.checklist.provider == "sidebar" then
+        if
+            rawget(_G, "MiniIcons")
+            or not vim.tbl_isempty(vim.api.nvim_get_runtime_file("lua/nvim-web-devicons.lua", false))
+        then
+            vim.health.ok("The sidebar shows file icons.")
+        else
+            vim.health.info("Install echasnovski/mini.icons or nvim-web-devicons to show file icons in the sidebar.")
+        end
+    end
 
     if configuration.DATA.checklist.provider == "trouble" then
         if not vim.tbl_isempty(vim.api.nvim_get_runtime_file("lua/trouble/init.lua", false)) then

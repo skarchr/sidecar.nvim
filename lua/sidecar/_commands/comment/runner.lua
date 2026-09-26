@@ -4,6 +4,7 @@
 local editor = require("sidecar._commands.comment.editor")
 local git = require("sidecar._core.git")
 local list = require("sidecar._core.list")
+local sidebar = require("sidecar._core.sidebar")
 local store = require("sidecar._core.store")
 
 local M = {}
@@ -96,6 +97,8 @@ local function _save(root, data)
 
         return false
     end
+
+    sidebar.update("comments")
 
     return true
 end
@@ -704,8 +707,16 @@ local function _preview_snacks_item(ctx)
     return result
 end
 
---- Show every comment in the quickfix list (or Trouble, or the snacks picker).
+--- Show every comment in the sidebar (or the quickfix list, Trouble, or the snacks picker).
+---
+--- When the sidebar shows the comments, close it instead.
 function M.list()
+    if sidebar.is_showing("comments") then
+        sidebar.close()
+
+        return
+    end
+
     local root, comments = M.all()
 
     if not root then
@@ -732,7 +743,10 @@ function M.list()
     end
 
     _LIST_ID = list.set(_LIST_ID, "Sidecar comments", items, 1)
-    list.open(_LIST_ID, { preview = _preview_snacks_item })
+    list.open(_LIST_ID, {
+        snacks = { preview = _preview_snacks_item },
+        sidebar = require("sidecar._commands.comment.sidebar").VIEW,
+    })
 end
 
 --- Delete every comment of the repository of the current directory, after asking.

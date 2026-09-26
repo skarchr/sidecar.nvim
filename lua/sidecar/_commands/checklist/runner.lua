@@ -3,6 +3,7 @@
 local diff = require("sidecar._commands.diff.runner")
 local git = require("sidecar._core.git")
 local list = require("sidecar._core.list")
+local sidebar = require("sidecar._core.sidebar")
 local store = require("sidecar._core.store")
 
 local M = {}
@@ -199,6 +200,7 @@ function M.refresh(index)
 
     _ENTRIES = entries
     _LIST_ID = list.set(_LIST_ID, M.TITLE, _to_items(entries), index)
+    sidebar.update("checklist")
 
     return entries
 end
@@ -263,12 +265,32 @@ function M.set_reviewed(entry, reviewed)
     return true
 end
 
+--- Find the index of a file in the last refreshed checklist.
+---
+---@param path string The file path relative to the repository root.
+---@return integer? # The index, or nil if the file is not in the checklist.
+local function _find_path(path)
+    for index, entry in ipairs(_ENTRIES) do
+        if entry.path == path then
+            return index
+        end
+    end
+
+    return nil
+end
+
 --- Find which checklist entry the user means: the item under the cursor in the
---- checklist window, or the file in the current buffer.
+--- checklist window or the sidebar, or the file in the current buffer.
 ---
 ---@return integer? # The index of the entry.
 local function _get_target_index()
     local bufnr = vim.api.nvim_get_current_buf()
+
+    if sidebar.is_sidebar(bufnr) then
+        local entry = sidebar.get_cursor_item("checklist")
+
+        return entry and _find_path(entry.path)
+    end
 
     if vim.bo[bufnr].buftype == "quickfix" then
         if _LIST_ID and vim.fn.getqflist({ id = 0 }).id == _LIST_ID then
@@ -314,6 +336,41 @@ function M.toggle_reviewed()
     end
 
     _toggle(index)
+end
+
+--- Toggle the reviewed mark of a file, after refreshing the checklist.
+---
+---@param path string The file path relative to the repository root.
+function M.toggle_path(path)
+    if not M.refresh() then
+        return
+    end
+
+    local index = _find_path(path)
+
+    if not index then
+        _error(string.format('"%s" is no longer in the review checklist.', path))
+
+        return
+    end
+
+    _toggle(index)
+end
+
+--- Open the checklist entry at `index` in a normal window.
+---
+---@param index integer The 1-based entry index.
+function M.jump(index)
+    list.make_current(assert(_LIST_ID))
+
+    -- Jump from a normal window, not from the quickfix window or the sidebar.
+    if vim.bo.buftype == "quickfix" then
+        vim.cmd.wincmd("p")
+    elseif sidebar.is_sidebar(vim.api.nvim_get_current_buf()) then
+        vim.api.nvim_set_current_win(sidebar.target_window())
+    end
+
+    vim.cmd.cc({ count = index, mods = { silent = true } })
 end
 
 --- Draw a checklist item in the snacks picker as `<mark> <icon><path> <status>`.
@@ -394,20 +451,11 @@ local _SNACKS_ACTIONS = {
         local path = item and vim.tbl_get(item, "item", "user_data", "sidecar", "path")
 
         -- Nothing to toggle when the filter matches no item.
-        if not path or not M.refresh() then
+        if not path then
             return
         end
 
-        for index, entry in ipairs(_ENTRIES) do
-            if entry.path == path then
-                _toggle(index)
-                picker:refresh()
-
-                return
-            end
-        end
-
-        _error(string.format('"%s" is no longer in the review checklist.', path))
+        M.toggle_path(path)
         picker:refresh()
     end,
 }
@@ -446,6 +494,13 @@ local function _get_snacks_options()
     }
 end
 
+--- Build the options for showing the checklist with any provider.
+---
+---@return sidecar.ListOptions # The options.
+local function _get_list_options()
+    return { snacks = _get_snacks_options(), sidebar = require("sidecar._commands.checklist.sidebar").VIEW }
+end
+
 --- Build the checklist for the repository of the current directory and show it.
 ---
 ---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
@@ -458,12 +513,14 @@ function M.open()
         return nil
     end
 
-    list.open(assert(_LIST_ID), _get_snacks_options())
+    list.open(assert(_LIST_ID), _get_list_options())
 
     return entries
 end
 
 --- Refresh the checklist and show it again with the configured provider.
+---
+--- When the sidebar shows the checklist, close it instead.
 ---
 ---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
 function M.show()
@@ -473,13 +530,19 @@ function M.show()
         return nil
     end
 
+    if sidebar.is_showing("checklist") then
+        sidebar.close()
+
+        return _ENTRIES
+    end
+
     local entries = M.refresh()
 
     if not entries then
         return nil
     end
 
-    list.open(_LIST_ID, _get_snacks_options())
+    list.open(_LIST_ID, _get_list_options())
 
     return entries
 end

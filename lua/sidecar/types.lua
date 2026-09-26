@@ -15,12 +15,17 @@
 
 ---@class sidecar.ResolvedConfiguration
 ---    The user settings merged over the defaults, so every field is set.
----@field checklist { provider: sidecar.ListProvider, snacks: table }
+---@field checklist { provider: sidecar.ListProvider, sidebar: sidecar.ResolvedConfigurationSidebar, snacks: table }
 ---@field diff { debounce_ms: integer }
 ---@field comment { border: string | string[], width: integer, height: integer, sign: string | false }
 ---@field export { header: { review: string, notes: string }, include_snippet: boolean, register: string }
 
----@alias sidecar.ListProvider "quickfix" | "trouble" | "snacks"
+---@class sidecar.ResolvedConfigurationSidebar
+---@field position "left" | "right"
+---@field width integer
+---@field keys table<string, string | false>
+
+---@alias sidecar.ListProvider "sidebar" | "quickfix" | "trouble" | "snacks"
 
 ---@alias sidecar.ExportLens
 ---| "review" # Feedback for an AI agent to act on.
@@ -28,9 +33,78 @@
 
 ---@class sidecar.ConfigurationChecklist
 ---@field provider sidecar.ListProvider?
----    Where lists are shown: the built-in quickfix window, folke/trouble.nvim, or the folke/snacks.nvim picker.
+---    Where lists are shown: the sidebar, the built-in quickfix window, folke/trouble.nvim, or the
+---    folke/snacks.nvim picker.
+---@field sidebar sidecar.ConfigurationChecklistSidebar?
+---    Settings for the sidebar, used when `provider` is `"sidebar"`.
 ---@field snacks table?
 ---    Extra `snacks.picker.Config` options merged into the picker when `provider` is `"snacks"`.
+
+---@class sidecar.ConfigurationChecklistSidebar
+---@field position ("left" | "right")?
+---    The side of the editor the sidebar opens on.
+---@field width integer?
+---    The width of the sidebar window.
+---@field keys sidecar.ConfigurationChecklistSidebarKeys?
+---    The keys of the sidebar window. `false` removes a key.
+
+---@class sidecar.ConfigurationChecklistSidebarKeys
+---@field open (string | false)?
+---    Open the file or comment under the cursor, or fold the directory.
+---@field toggle_reviewed (string | false)?
+---    Toggle the reviewed mark of the file under the cursor.
+---@field refresh (string | false)?
+---    Reload the list.
+---@field close (string | false)?
+---    Close the sidebar.
+
+---@class sidecar.ListOptions
+---    How each provider shows a list.
+---@field snacks table?
+---    Extra snacks picker options, e.g. `actions` and `format`.
+---@field sidebar sidecar.SidebarView
+---    What the sidebar shows.
+
+---@alias sidecar.Chunk [string, string?]
+---    Text and its highlight group.
+
+---@class sidecar.SidebarChild
+---    A line shown under a file in the sidebar.
+---@field chunks sidecar.Chunk[]
+---    The text of the line.
+---@field target any
+---    Passed to `open` when the line is opened.
+
+---@class sidecar.SidebarView
+---    What the sidebar shows and what its keys do.
+---@field name string
+---    Identifies the view, e.g. `"checklist"`.
+---@field build fun(): sidecar.Chunk[], { path: string }[]
+---    Return the title line and the files to list. Called on every redraw.
+---@field format_file fun(item: any, name: string): sidecar.Chunk[]
+---    Draw a file line. `name` is the file name without its directory.
+---@field children (fun(item: any): sidecar.SidebarChild[])?
+---    The lines shown under a file.
+---@field open fun(target: any)
+---    Open a file item or the target of a child line.
+---@field toggle (fun(item: any))?
+---    Toggle the reviewed mark of a file item.
+---@field refresh (fun())?
+---    Reload the data of the view. It must redraw the sidebar with `sidebar.update()`.
+---@field find (fun(bufnr: integer): string?)?
+---    Get the listed path of a buffer, so the sidebar can move its cursor there.
+
+---@class sidecar.TreeNode
+---    A directory or file in the sidebar tree.
+---@field kind "directory" | "file"
+---@field name string
+---    The directory or file name. Merged directories have several parts, e.g. `lua/sidecar`.
+---@field path string
+---    The path relative to the repository root.
+---@field children sidecar.TreeNode[]?
+---    The contents of a directory.
+---@field item any
+---    The listed item of a file.
 
 ---@class sidecar.ConfigurationDiff
 ---@field debounce_ms integer?

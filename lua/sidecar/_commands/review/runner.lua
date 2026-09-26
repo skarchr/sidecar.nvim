@@ -3,6 +3,7 @@
 
 local checklist = require("sidecar._commands.checklist.runner")
 local diff = require("sidecar._commands.diff.runner")
+local sidebar = require("sidecar._core.sidebar")
 
 local M = {}
 
@@ -31,21 +32,6 @@ local function _require_session()
     vim.notify("Sidecar: No review in progress. Run :Sidecar review.", vim.log.levels.ERROR)
 
     return false
-end
-
---- Open the checklist entry at `index`.
----
----@param index integer The 1-based entry index.
-local function _jump(index)
-    local list = require("sidecar._core.list")
-    list.make_current(assert(checklist.list_id()))
-
-    -- Jump from a normal window, not from the quickfix window itself.
-    if vim.bo.buftype == "quickfix" then
-        vim.cmd.wincmd("p")
-    end
-
-    vim.cmd.cc({ count = index, mods = { silent = true } })
 end
 
 --- Start a review of the repository in the current directory.
@@ -108,7 +94,7 @@ function M.next()
         local index = (start + offset - 1) % #entries + 1
 
         if not entries[index].reviewed then
-            _jump(index)
+            checklist.jump(index)
 
             return
         end
@@ -132,7 +118,7 @@ function M.prev()
     local current = checklist.find(vim.api.nvim_get_current_buf())
         or vim.fn.getqflist({ id = checklist.list_id(), idx = 0 }).idx
 
-    _jump((current - 2) % #entries + 1)
+    checklist.jump((current - 2) % #entries + 1)
 end
 
 --- Show the checklist again, e.g. after closing its window or picker.
@@ -153,6 +139,10 @@ function M.done()
     vim.api.nvim_del_augroup_by_id(assert(_AUGROUP))
     _AUGROUP = nil
     diff.disable_all()
+
+    if sidebar.is_showing("checklist") then
+        sidebar.close()
+    end
 
     vim.notify("Sidecar: Review ended.", vim.log.levels.INFO)
 end

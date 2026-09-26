@@ -111,7 +111,7 @@ describe("comments", function()
     before_each(function()
         configuration.reset()
         -- Keep the drawn boxes short.
-        vim.g.sidecar_configuration = { comment = { width = 24 } }
+        vim.g.sidecar_configuration = { comment = { width = 24 }, checklist = { provider = "quickfix" } }
         messages = repo.capture_notifications()
         root = repo.create({ ["file.lua"] = { "local a = 1", "    local b = 2", "local c = 3", "return a" } })
         path = vim.fs.joinpath(root, "file.lua")
