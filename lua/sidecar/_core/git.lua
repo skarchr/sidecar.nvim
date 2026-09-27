@@ -311,12 +311,12 @@ local function _unquote(text)
     return table.concat(bytes)
 end
 
---- Parse the output of `git diff -U0 --src-prefix=a/ --dst-prefix=b/` into the first changed line of each file.
+--- Parse the output of `git diff -U0 --src-prefix=a/ --dst-prefix=b/` into the changes of each file.
 ---
 ---@param output string The raw output.
----@return table<string, integer> # Each changed path mapped to the first line of its first hunk, in the new version.
-function M.parse_first_changes(output)
-    local lines = {}
+---@return table<string, sidecar.FileChanges> # Each changed path mapped to its changes. Binary files are left out.
+function M.parse_changes(output)
+    local changes = {}
     local path = nil
     local in_header = false
 
@@ -332,31 +332,36 @@ function M.parse_first_changes(output)
             in_header = false
             local start = line:match("^@@ %-[%d,]+ %+(%d+)")
 
-            if path and start and not lines[path] then
-                -- A pure deletion starts at the line above the removed lines, or at 0 for the top of the file.
-                lines[path] = math.max(tonumber(start) or 1, 1)
+            if path and start then
+                if changes[path] then
+                    changes[path].hunks = changes[path].hunks + 1
+                else
+                    -- A pure deletion starts at the line above the removed lines, or at 0 for the top of the file.
+                    changes[path] = { line = math.max(tonumber(start) or 1, 1), hunks = 1 }
+                end
             end
         end
     end
 
-    return lines
+    return changes
 end
 
---- Find the first changed line of every file that differs from HEAD.
+--- Find the changes of every file, with hunks cut the same way as the inline diff.
 ---
 --- Renames are shown as a new file, the same way the inline diff shows them.
 ---
 ---@param root string The repository root.
----@return table<string, integer>? # Each changed path mapped to its first changed line. Empty without commits.
+---@param base "HEAD" | "index" Compare the working tree with HEAD, or with the index to find unstaged changes.
+---@return table<string, sidecar.FileChanges>? # Each changed path mapped to its changes. Empty without commits
+---    when `base` is HEAD.
 ---@return string? # The error message.
-function M.first_changes(root)
-    if not M.head_sha(root) then
+function M.changes(root, base)
+    if base == "HEAD" and not M.head_sha(root) then
         return {}, nil
     end
 
-    local output, message = _output({
+    local arguments = {
         "diff",
-        "HEAD",
         "-U0",
         "--no-color",
         "--no-ext-diff",
@@ -365,13 +370,19 @@ function M.first_changes(root)
         "--histogram",
         "--src-prefix=a/",
         "--dst-prefix=b/",
-    }, root)
+    }
+
+    if base == "HEAD" then
+        table.insert(arguments, 2, "HEAD")
+    end
+
+    local output, message = _output(arguments, root)
 
     if not output then
         return nil, message
     end
 
-    return M.parse_first_changes(output), nil
+    return M.parse_changes(output), nil
 end
 
 --- Stage every change of files, including deletions.

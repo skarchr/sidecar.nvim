@@ -3,7 +3,7 @@
 local M = {}
 
 local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
-local _SIDEBAR_KEYS = { "open", "toggle_reviewed", "refresh", "close" }
+local _SIDEBAR_KEYS = { "open", "collapse", "toggle_reviewed", "refresh", "close" }
 
 --- Check that `value` is a whole number of at least `minimum`.
 ---
@@ -12,6 +12,26 @@ local _SIDEBAR_KEYS = { "open", "toggle_reviewed", "refresh", "close" }
 ---@return boolean # True if `value` is valid.
 local function _is_integer_at_least(value, minimum)
     return type(value) == "number" and value == math.floor(value) and value >= minimum
+end
+
+--- Check that `value` is a key: a non-empty string.
+---
+---@param value any The value to check.
+---@return boolean # True if `value` is a key.
+local function _is_key(value)
+    return type(value) == "string" and value ~= ""
+end
+
+--- Check that `value` is a sidebar key setting: a key, a non-empty list of keys, or false.
+---
+---@param value any The value to check.
+---@return boolean # True if `value` is valid.
+local function _is_key_setting(value)
+    if value == false or _is_key(value) then
+        return true
+    end
+
+    return type(value) == "table" and vim.islist(value) and not vim.tbl_isempty(value) and vim.iter(value):all(_is_key)
 end
 
 --- Check `data` for mistakes.
@@ -48,14 +68,22 @@ function M.get_issues(data)
             add("checklist.sidebar.width", sidebar.width, "an integer >= 10")
         end
 
+        if sidebar.mark_position ~= "left" and sidebar.mark_position ~= "right" then
+            add("checklist.sidebar.mark_position", sidebar.mark_position, '"left" or "right"')
+        end
+
+        if not vim.list_contains({ "dash", "hunks", "progress" }, sidebar.pending_mark) then
+            add("checklist.sidebar.pending_mark", sidebar.pending_mark, '"dash", "hunks", or "progress"')
+        end
+
         if type(sidebar.keys) ~= "table" then
             add("checklist.sidebar.keys", sidebar.keys, "a table of keys")
         else
             for name, lhs in pairs(sidebar.keys) do
                 if not vim.list_contains(_SIDEBAR_KEYS, name) then
                     add("checklist.sidebar.keys", name, "one of " .. table.concat(_SIDEBAR_KEYS, ", "))
-                elseif lhs ~= false and (type(lhs) ~= "string" or lhs == "") then
-                    add("checklist.sidebar.keys." .. name, lhs, "a key or false")
+                elseif not _is_key_setting(lhs) then
+                    add("checklist.sidebar.keys." .. name, lhs, "a key, a list of keys, or false")
                 end
             end
         end

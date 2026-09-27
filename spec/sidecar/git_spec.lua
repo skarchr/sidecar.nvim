@@ -46,8 +46,8 @@ describe("git.split_lines", function()
     end)
 end)
 
-describe("git.parse_first_changes", function()
-    it("reads the first changed line of each file, whatever its path", function()
+describe("git.parse_changes", function()
+    it("reads the first changed line and the hunk count of each file, whatever its path", function()
         local output = table.concat({
             'diff --git "a/q\\"t.lua" "b/q\\"t.lua"',
             "index d00491f..0cfbf08 100644",
@@ -84,10 +84,14 @@ describe("git.parse_first_changes", function()
             "",
         }, "\n")
 
-        assert.same({ ['q"t.lua'] = 1, ["x y.lua"] = 2, ["ä.lua"] = 1 }, git.parse_first_changes(output))
+        assert.same({
+            ['q"t.lua'] = { line = 1, hunks = 1 },
+            ["x y.lua"] = { line = 2, hunks = 2 },
+            ["ä.lua"] = { line = 1, hunks = 1 },
+        }, git.parse_changes(output))
     end)
 
     it("returns nothing when nothing changed", function()
-        assert.same({}, git.parse_first_changes(""))
+        assert.same({}, git.parse_changes(""))
     end)
 end)

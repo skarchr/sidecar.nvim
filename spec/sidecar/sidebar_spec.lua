@@ -25,6 +25,57 @@ local function _get_lines()
     return vim.api.nvim_buf_get_lines(vim.fn.bufnr(sidebar.BUFFER_NAME), 0, -1, false)
 end
 
+--- Get the root line of the sidebar: the repository folder.
+---
+---@param root string The repository root.
+---@return string # The line.
+local function _root_line(root)
+    return sidebar.PADDING .. vim.fs.basename(root)
+end
+
+--- Get the text drawn at the right edge of each sidebar line, like the reviewed marks.
+---
+---@return table<integer, string> # 1-based line number to the text.
+local function _get_right_text()
+    local bufnr = vim.fn.bufnr(sidebar.BUFFER_NAME)
+    local text = {}
+
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bufnr, sidebar.NAMESPACE, 0, -1, { details = true })) do
+        if mark[4].virt_text_pos == "right_align" then
+            text[mark[2] + 1] = table.concat(vim.tbl_map(function(chunk)
+                return chunk[1]
+            end, mark[4].virt_text))
+        end
+    end
+
+    return text
+end
+
+--- Get the text drawn at the right edge of the sidebar line that contains `text`.
+---
+---@param text string Plain text on the line.
+---@return string? # The text at the right edge, or nil when there is none.
+local function _get_right_text_of(text)
+    for line, content in ipairs(_get_lines()) do
+        if content:find(text, 1, true) then
+            return _get_right_text()[line]
+        end
+    end
+
+    error(string.format('No sidebar line contains "%s".', text))
+end
+
+--- Commit a file with five lines, then change its first and last line: two hunks.
+---
+---@param root string The repository root.
+---@param path string The path relative to `root`.
+local function _write_two_hunks(root, path)
+    repo.write(root, path, { "a", "b", "c", "d", "e" })
+    repo.git(root, { "add", "--", path })
+    repo.git(root, { "commit", "-q", "-m", "five lines", "--", path })
+    repo.write(root, path, { "A", "b", "c", "d", "E" })
+end
+
 --- Get the highlight group of the file status on the sidebar line that contains `text`.
 ---
 ---@param text string Plain text on the line.
@@ -115,6 +166,7 @@ describe("sidebar", function()
     after_each(function()
         pcall(require("sidecar").done)
         vim.notify = _ORIGINAL_NOTIFY
+        _G.MiniIcons = nil
         repo.remove(root)
     end)
 
@@ -124,14 +176,18 @@ describe("sidebar", function()
         vim.cmd("Sidecar review")
 
         assert.same({
-            "Sidecar review  ✓ 0/4",
-            "▼ lua/sidecar",
-            "  — M  one.lua",
-            "▼ src",
-            "  — ?? new.lua",
-            "— D  gone.lua",
-            "— R  renamed.lua ← old.lua",
+            "",
+            " Sidecar review  ✓ 0/4",
+            " 2 modified, 1 added, 1 deleted",
+            _root_line(root),
+            " ├╴▼ lua/sidecar",
+            " │ └╴M  one.lua",
+            " ├╴▼ src",
+            " │ └╴?? new.lua",
+            " ├╴D  gone.lua",
+            " └╴R  renamed.lua ← old.lua",
         }, _get_lines())
+        assert.same({ [6] = "— ", [8] = "— ", [9] = "— ", [10] = "— " }, _get_right_text())
 
         local window = assert(_get_window())
         assert.equal(previous, vim.api.nvim_get_current_win())
@@ -145,7 +201,172 @@ describe("sidebar", function()
 
         assert.equal("sidecar://HEAD/gone.lua", _current_file(root))
         local line = vim.api.nvim_win_get_cursor((assert(_get_window())))[1]
-        assert.equal("— D  gone.lua", _get_lines()[line])
+        assert.equal(" ├╴D  gone.lua", _get_lines()[line])
+    end)
+
+    it("keeps a space between the text and the left, top, and right edges", function()
+        require("sidecar").review()
+        local lines = _get_lines()
+
+        assert.equal("", lines[1])
+
+        for line = 2, #lines do
+            if lines[line] ~= "" then
+                assert.matches("^ %S", lines[line])
+            end
+        end
+
+        assert.equal("—" .. sidebar.PADDING, _get_right_text()[6])
+    end)
+
+    it("shows the repository folder as the root of the tree, below the title", function()
+        require("sidecar").review()
+        _go_to(_root_line(root))
+        local lines = _get_lines()
+
+        assert.equal("", lines[1])
+
+        _press("l")
+        _press("h")
+
+        assert.same(lines, _get_lines())
+        assert.equal("SidecarSidebarTitle", _get_status_highlight("Sidecar review", "Sidecar review"))
+        local name = vim.fs.basename(root)
+        assert.equal("SidecarSidebarDirectory", _get_status_highlight(name, name))
+    end)
+
+    it("sums up the changed files in muted italics between the title and the root", function()
+        repo.write(root, "lua/sidecar/two.lua", { "TWO" })
+        repo.write(root, "src/other.lua", { "other" })
+        repo.git(root, { "add", "--", "src/other.lua" })
+
+        require("sidecar").review()
+
+        assert.equal(" 3 modified, 2 added, 1 deleted", _get_lines()[3])
+        assert.equal("SidecarChecklistStatus", _get_status_highlight("modified", "3 modified"))
+
+        local status = vim.api.nvim_get_hl(0, { name = "SidecarChecklistStatus" })
+        assert.is_true(status.italic)
+        assert.equal(vim.api.nvim_get_hl(0, { name = "Comment", link = false }).fg, status.fg)
+    end)
+
+    it("leaves kinds of changes without files out of the summary", function()
+        vim.fn.writefile({ "gone" }, vim.fs.joinpath(root, "gone.lua"))
+        repo.git(root, { "mv", "renamed.lua", "old.lua" })
+        vim.fn.delete(vim.fs.joinpath(root, "src"), "rf")
+
+        require("sidecar").review()
+
+        assert.equal(" 1 modified", _get_lines()[3])
+    end)
+
+    it("draws its background like the snacks explorer", function()
+        require("sidecar").review()
+
+        local window = assert(_get_window())
+        assert.equal("Normal:SidecarSidebar,NormalNC:SidecarSidebar", vim.wo[window].winhighlight)
+        assert.equal("NormalFloat", vim.api.nvim_get_hl(0, { name = "SidecarSidebar" }).link)
+    end)
+
+    it("shows an open or a folded directory icon instead of an arrow when mini.icons is installed", function()
+        _G.MiniIcons = {
+            get = function(category)
+                return category == "directory" and "D" or "F", "MiniIconsBlue"
+            end,
+        }
+
+        require("sidecar").review()
+
+        assert.same(
+            { " 󰝰 " .. vim.fs.basename(root), " ├╴󰝰 lua/sidecar", " │ └╴M  F one.lua" },
+            vim.list_slice(_get_lines(), 4, 6)
+        )
+
+        _go_to("lua/sidecar")
+        _press("h")
+
+        assert.equal(" ├╴D lua/sidecar", _get_lines()[5])
+    end)
+
+    it("keeps the cursor line highlight under the reviewed marks", function()
+        require("sidecar").review()
+
+        local bufnr = vim.fn.bufnr(sidebar.BUFFER_NAME)
+        local marks = vim.api.nvim_buf_get_extmarks(bufnr, sidebar.NAMESPACE, { 5, 0 }, { 5, -1 }, { details = true })
+        local right = vim.tbl_filter(function(mark)
+            return mark[4].virt_text_pos == "right_align"
+        end, marks)
+
+        assert.equal(1, #right)
+        assert.equal("combine", right[1][4].hl_mode)
+    end)
+
+    it("puts the reviewed marks before the status when configured", function()
+        vim.g.sidecar_configuration = { checklist = { sidebar = { mark_position = "left" } } }
+
+        require("sidecar").review()
+        _go_to("one.lua")
+        _press("<Space>")
+
+        assert.same({ " ├╴▼ lua/sidecar", " │ └╴✓ M  one.lua" }, { _get_lines()[5], _get_lines()[6] })
+        assert.equal(" ├╴— D  gone.lua", _get_lines()[9])
+        assert.same({}, _get_right_text())
+    end)
+
+    it("shows a dash for files to review by default", function()
+        _write_two_hunks(root, "lua/sidecar/two.lua")
+
+        require("sidecar").review()
+
+        assert.equal("—" .. sidebar.PADDING, _get_right_text_of("two.lua"))
+    end)
+
+    it("shows the hunks left to review when configured", function()
+        vim.g.sidecar_configuration = { checklist = { sidebar = { pending_mark = "hunks" } } }
+        _write_two_hunks(root, "lua/sidecar/two.lua")
+
+        require("sidecar").review()
+
+        assert.equal("2" .. sidebar.PADDING, _get_right_text_of("two.lua"))
+        assert.equal("1" .. sidebar.PADDING, _get_right_text_of("one.lua"))
+        assert.equal("1" .. sidebar.PADDING, _get_right_text_of("new.lua"))
+        assert.equal("1" .. sidebar.PADDING, _get_right_text_of("gone.lua"))
+
+        _go_to("two.lua")
+        _press("<Space>")
+
+        assert.equal("✓" .. sidebar.PADDING, _get_right_text_of("two.lua"))
+    end)
+
+    it("shows the reviewed hunks of all hunks when configured", function()
+        vim.g.sidecar_configuration =
+            { checklist = { sidebar = { pending_mark = "progress", mark_position = "left" } } }
+        _write_two_hunks(root, "lua/sidecar/two.lua")
+
+        require("sidecar").review()
+
+        assert.truthy(vim.list_contains(_get_lines(), " │ └╴0/2 M  two.lua"))
+        assert.truthy(vim.list_contains(_get_lines(), " │ ├╴0/1 M  one.lua"))
+    end)
+
+    it("counts the staged hunks as reviewed with stage_reviewed", function()
+        vim.g.sidecar_configuration = { checklist = { stage_reviewed = true, sidebar = { pending_mark = "progress" } } }
+        local path = "lua/sidecar/two.lua"
+        _write_two_hunks(root, path)
+        -- Stage the first hunk only.
+        repo.write(root, path, { "A", "b", "c", "d", "e" })
+        repo.git(root, { "add", "--", path })
+        repo.write(root, path, { "A", "b", "c", "d", "E" })
+
+        require("sidecar").review()
+
+        assert.equal("1/2" .. sidebar.PADDING, _get_right_text_of("two.lua"))
+        assert.equal("0/1" .. sidebar.PADDING, _get_right_text_of("one.lua"))
+
+        _go_to("two.lua")
+        _press("<Space>")
+
+        assert.equal("✓" .. sidebar.PADDING, _get_right_text_of("two.lua"))
     end)
 
     it("opens on the left when configured", function()
@@ -165,8 +386,8 @@ describe("sidebar", function()
 
         _press("<Space>")
 
-        assert.equal("  ✓ M  one.lua", _get_lines()[3])
-        assert.equal("Sidecar review  ✓ 1/4", _get_lines()[1])
+        assert.equal("✓ ", _get_right_text()[6])
+        assert.equal(" Sidecar review  ✓ 1/4", _get_lines()[2])
         assert.equal("[x] modified", vim.fn.getqflist()[2].text)
 
         local saved = vim.json.decode(table.concat(vim.fn.readfile(root .. "/.git/sidecar/reviewed.json"), "\n"))
@@ -174,7 +395,7 @@ describe("sidebar", function()
 
         _press("<Space>")
 
-        assert.equal("  — M  one.lua", _get_lines()[3])
+        assert.equal("— ", _get_right_text()[6])
     end)
 
     it("toggles the file under the cursor with :Sidecar toggle", function()
@@ -183,7 +404,7 @@ describe("sidebar", function()
 
         vim.cmd("Sidecar toggle")
 
-        assert.equal("  ✓ ?? new.lua", _get_lines()[5])
+        assert.equal("✓ ", _get_right_text()[8])
     end)
 
     it("uses the configured keys", function()
@@ -193,7 +414,7 @@ describe("sidebar", function()
 
         _press("v")
 
-        assert.equal("  ✓ M  one.lua", _get_lines()[3])
+        assert.equal("✓ ", _get_right_text()[6])
     end)
 
     it("folds and unfolds a directory with <CR>", function()
@@ -202,11 +423,69 @@ describe("sidebar", function()
 
         _press("<CR>")
 
-        assert.same({ "▶ lua/sidecar", "▼ src" }, { _get_lines()[2], _get_lines()[3] })
+        assert.same({ " ├╴▶ lua/sidecar", " ├╴▼ src" }, { _get_lines()[5], _get_lines()[6] })
 
         _press("<CR>")
 
-        assert.same({ "▼ lua/sidecar", "  — M  one.lua" }, { _get_lines()[2], _get_lines()[3] })
+        assert.same({ " ├╴▼ lua/sidecar", " │ └╴M  one.lua" }, { _get_lines()[5], _get_lines()[6] })
+    end)
+
+    it("unfolds a directory and opens a file with l and <Right>, like the snacks explorer", function()
+        require("sidecar").review()
+        _go_to("lua/sidecar")
+        _press("<CR>")
+
+        _press("l")
+
+        assert.same({ " ├╴▼ lua/sidecar", " │ └╴M  one.lua" }, { _get_lines()[5], _get_lines()[6] })
+
+        _go_to("one.lua")
+        _press("<Right>")
+
+        assert.equal("lua/sidecar/one.lua", _current_file(root))
+    end)
+
+    it("folds the directory under the cursor with h", function()
+        require("sidecar").review()
+        _go_to("src")
+
+        _press("h")
+
+        assert.same(
+            { " ├╴▼ lua/sidecar", " │ └╴M  one.lua", " ├╴▶ src", " ├╴D  gone.lua" },
+            vim.list_slice(_get_lines(), 5, 8)
+        )
+        assert.equal(7, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("folds the directory that holds the file under the cursor with <Left> and moves there", function()
+        require("sidecar").review()
+        _go_to("new.lua")
+
+        _press("<Left>")
+
+        assert.equal(" ├╴▶ src", _get_lines()[7])
+        assert.equal(7, vim.api.nvim_win_get_cursor(0)[1])
+
+        -- A folded top-level directory has no directory around it to fold.
+        _press("h")
+
+        assert.equal(" ├╴▶ src", _get_lines()[7])
+        assert.equal(7, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("replaces the default keys of an action with a configured list", function()
+        vim.g.sidecar_configuration = { checklist = { sidebar = { keys = { collapse = { "-" } } } } }
+        require("sidecar").review()
+        _go_to("new.lua")
+
+        _press("h")
+
+        assert.equal(" ├╴▼ src", _get_lines()[7])
+
+        _press("-")
+
+        assert.equal(" ├╴▶ src", _get_lines()[7])
     end)
 
     it("opens the file under the cursor in the other window with its diff", function()
@@ -232,6 +511,7 @@ describe("sidebar", function()
         assert.equal(2, #vim.api.nvim_tabpage_list_wins(0))
         assert.equal(40, vim.api.nvim_win_get_width((assert(_get_window()))))
         assert.is_false(vim.wo.winfixbuf)
+        assert.equal("", vim.wo.winhighlight)
     end)
 
     it("opens the next unreviewed file from the sidebar", function()
@@ -252,8 +532,8 @@ describe("sidebar", function()
 
         vim.cmd.edit(vim.fs.joinpath(root, "lua/sidecar/one.lua"))
 
-        assert.equal("▼ lua/sidecar", _get_lines()[2])
-        assert.equal(3, vim.api.nvim_win_get_cursor((assert(_get_window())))[1])
+        assert.equal(" ├╴▼ lua/sidecar", _get_lines()[5])
+        assert.equal(6, vim.api.nvim_win_get_cursor((assert(_get_window())))[1])
     end)
 
     it("colors the status of staged, partly staged, and unstaged files differently", function()
@@ -286,8 +566,8 @@ describe("sidebar", function()
 
         _press("R")
 
-        assert.is_true(vim.list_contains(_get_lines(), "— ?? later.lua"))
-        assert.equal("  — M  one.lua", vim.api.nvim_get_current_line())
+        assert.is_true(vim.list_contains(_get_lines(), " ├╴?? later.lua"))
+        assert.equal(" │ └╴M  one.lua", vim.api.nvim_get_current_line())
     end)
 
     it("closes and opens again with :Sidecar checklist", function()
@@ -300,7 +580,7 @@ describe("sidebar", function()
         _press("<Plug>(SidecarChecklist)")
 
         assert.is_not_nil(_get_window())
-        assert.equal("Sidecar review  ✓ 0/4", _get_lines()[1])
+        assert.equal(" Sidecar review  ✓ 0/4", _get_lines()[2])
     end)
 
     it("closes with q", function()
@@ -341,10 +621,13 @@ describe("sidebar", function()
             vim.cmd("Sidecar comments")
 
             assert.same({
-                "Sidecar comments  1",
-                "▼ lua/sidecar",
-                "  two.lua 1",
-                "    L1 Rename this.",
+                "",
+                " Sidecar comments  1",
+                "",
+                _root_line(root),
+                " └╴▼ lua/sidecar",
+                "   └╴two.lua 1",
+                "     └╴L1 Rename this.",
             }, _get_lines())
         end)
 
@@ -366,12 +649,15 @@ describe("sidebar", function()
             _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Why upper case?")
 
             assert.same({
-                "Sidecar comments  2",
-                "▼ lua/sidecar",
-                "  one.lua 1",
-                "    L1 Why upper case?",
-                "  two.lua 1",
-                "    L1 Rename this.",
+                "",
+                " Sidecar comments  2",
+                "",
+                _root_line(root),
+                " └╴▼ lua/sidecar",
+                "   ├╴one.lua 1",
+                "   │ └╴L1 Why upper case?",
+                "   └╴two.lua 1",
+                "     └╴L1 Rename this.",
             }, _get_lines())
         end)
 
@@ -380,7 +666,7 @@ describe("sidebar", function()
 
             vim.cmd("Sidecar comments")
 
-            assert.equal("Sidecar comments  1", _get_lines()[1])
+            assert.equal(" Sidecar comments  1", _get_lines()[2])
 
             vim.cmd("Sidecar comments")
 

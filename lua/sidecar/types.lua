@@ -29,9 +29,16 @@
 ---@class sidecar.ResolvedConfigurationSidebar
 ---@field position "left" | "right"
 ---@field width integer
----@field keys table<string, string | false>
+---@field mark_position "left" | "right"
+---@field pending_mark sidecar.PendingMark
+---@field keys table<string, string | string[] | false>
 
 ---@alias sidecar.ListProvider "sidebar" | "quickfix" | "trouble" | "snacks"
+
+---@alias sidecar.PendingMark
+---| "dash" # `—`
+---| "hunks" # The number of hunks, e.g. `4`.
+---| "progress" # The reviewed hunks of all hunks, e.g. `2/4`.
 
 ---@alias sidecar.ExportLens
 ---| "review" # Feedback for an AI agent to act on.
@@ -54,17 +61,23 @@
 ---    The side of the editor the sidebar opens on.
 ---@field width integer?
 ---    The width of the sidebar window.
+---@field mark_position ("left" | "right")?
+---    Where the reviewed mark of a file goes: before its status, or at the right edge of the window.
+---@field pending_mark sidecar.PendingMark?
+---    The mark of a file that is not reviewed yet.
 ---@field keys sidecar.ConfigurationChecklistSidebarKeys?
----    The keys of the sidebar window. `false` removes a key.
+---    The keys of the sidebar window: a key, a list of keys, or `false` to remove the action.
 
 ---@class sidecar.ConfigurationChecklistSidebarKeys
----@field open (string | false)?
+---@field open (string | string[] | false)?
 ---    Open the file or comment under the cursor, or fold the directory.
----@field toggle_reviewed (string | false)?
+---@field collapse (string | string[] | false)?
+---    Fold the directory under the cursor, or the directory that holds the line.
+---@field toggle_reviewed (string | string[] | false)?
 ---    Toggle the reviewed mark of the file under the cursor.
----@field refresh (string | false)?
+---@field refresh (string | string[] | false)?
 ---    Reload the list.
----@field close (string | false)?
+---@field close (string | string[] | false)?
 ---    Close the sidebar.
 
 ---@class sidecar.ListOptions
@@ -88,10 +101,12 @@
 ---    What the sidebar shows and what its keys do.
 ---@field name string
 ---    Identifies the view, e.g. `"checklist"`.
----@field build fun(): sidecar.Chunk[], { path: string }[]
----    Return the title line and the files to list. Called on every redraw.
----@field format_file fun(item: any, name: string): sidecar.Chunk[]
----    Draw a file line. `name` is the file name without its directory.
+---@field build fun(): sidecar.Chunk[], { path: string }[], string?, sidecar.Chunk[]?
+---    Return the title line, the files to list, the absolute repository root, drawn as the root of
+---    the tree, and a summary line drawn between the title and the root. Called on every redraw.
+---@field format_file fun(item: any, name: string): sidecar.Chunk[], sidecar.Chunk[]?
+---    Draw a file line. `name` is the file name without its directory. The second list is drawn at the
+---    right edge of the window.
 ---@field children (fun(item: any): sidecar.SidebarChild[])?
 ---    The lines shown under a file.
 ---@field open fun(target: any)
@@ -102,6 +117,16 @@
 ---    Reload the data of the view. It must redraw the sidebar with `sidebar.update()`.
 ---@field find (fun(bufnr: integer): string?)?
 ---    Get the listed path of a buffer, so the sidebar can move its cursor there.
+
+---@class sidecar.TreeRow
+---    A visible node of the sidebar tree.
+---@field node sidecar.TreeNode
+---@field depth integer
+---    0 for a top-level node.
+---@field guide string
+---    The guide lines drawn before the node, e.g. `│ ├╴`.
+---@field children_indent string
+---    The guide lines of the directories above the children of the node, e.g. `│ │ `.
 
 ---@class sidecar.TreeNode
 ---    A directory or file in the sidebar tree.
@@ -178,6 +203,19 @@
 ---    The first changed line, where opening the file puts the cursor. 1 for new and deleted files.
 ---@field reviewed boolean
 ---    True when the file was marked reviewed and has not changed since.
+---@field hunks integer
+---    How many hunks the file has, cut the same way as the inline diff. 1 for untracked, deleted,
+---    and binary files.
+---@field reviewed_hunks integer
+---    How many of the hunks are reviewed. With `checklist.stage_reviewed`, the hunks that are staged.
+---    Otherwise all or none, following `reviewed`.
+
+---@class sidecar.FileChanges
+---    The changes of one file in a `git diff`.
+---@field line integer
+---    The first line of the first hunk, in the new version.
+---@field hunks integer
+---    How many hunks the file has.
 
 ---@class sidecar.ReviewStatus
 ---    The progress of a running review, from `require("sidecar").status()`.

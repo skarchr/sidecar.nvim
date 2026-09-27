@@ -10,7 +10,11 @@ local M = {}
 M.NAMESPACE = vim.api.nvim_create_namespace("sidecar_sidebar")
 M.BUFFER_NAME = "sidecar://sidebar"
 
-local _INDENT = "  "
+--- The space kept between the text and the left, top, and right edges of the sidebar.
+M.PADDING = " "
+
+--- The icon of an open directory, as the folke/snacks.nvim explorer draws it.
+M.OPEN_DIRECTORY_ICON = "󰝰 "
 
 --- The window options of the sidebar.
 ---@type table<string, any>
@@ -25,6 +29,7 @@ local _WINDOW_OPTIONS = {
     spell = false,
     statuscolumn = "",
     winfixbuf = true,
+    winhighlight = "Normal:SidecarSidebar,NormalNC:SidecarSidebar",
     winfixwidth = true,
     wrap = false,
 }
@@ -34,6 +39,7 @@ local _WINDOW_OPTIONS = {
 ---@field key string Identifies the line across redraws.
 ---@field kind "directory" | "file" | "child"
 ---@field path string The path of the directory or file, relative to the repository root.
+---@field parent string? The path of the directory line that holds this line, or nil at the top level.
 ---@field target any The file item or child target passed to the view.
 
 --- Give a window that no longer shows the sidebar the global values of the sidebar's window options.
@@ -57,7 +63,7 @@ local _VIEW = nil
 ---@type table<string, table<string, boolean>> View name to the paths of its collapsed directories.
 local _COLLAPSED = {}
 
----@type table<integer, sidecar._SidebarLine> Line number to what it shows. The title line has no entry.
+---@type table<integer, sidecar._SidebarLine> Line number to what it shows. The title and root lines have none.
 local _LINES = {}
 
 --- Get the collapsed directories of a view.
@@ -153,6 +159,19 @@ local function _find_line(key)
     return nil
 end
 
+--- Find the first line that shows a directory or file, below the title and root lines.
+---
+---@return integer? # The 1-based line number, or nil when the view lists nothing.
+local function _find_first_entry_line()
+    local first = nil
+
+    for line in pairs(_LINES) do
+        first = math.min(first or line, line)
+    end
+
+    return first
+end
+
 --- Draw the view in the sidebar buffer, keeping each window's cursor on the same entry.
 local function _render()
     local bufnr = _BUFNR
@@ -164,48 +183,94 @@ local function _render()
 
     require("sidecar._core.highlight").define()
 
-    local title, items = view.build()
+    local title, items, root, summary = view.build()
     local collapsed = _get_collapsed(view.name)
     local highlights = {}
-    local lines = { _append("", title, 0, highlights) }
+    -- The first line is blank, to keep the title off the top edge.
+    local lines = { "" }
+    table.insert(lines, _append(M.PADDING, title, #lines, highlights))
+
+    -- The repository folder is the root of the tree, like the working directory in the snacks explorer.
+    -- The summary, or a blank line, keeps the title apart from the tree.
+    if root then
+        table.insert(lines, summary and _append(M.PADDING, summary, #lines, highlights) or "")
+
+        local name = vim.fs.basename(root)
+        local icon = M.icon(name, true)
+        local chunks = icon and { { M.OPEN_DIRECTORY_ICON, icon[2] } } or {}
+        table.insert(chunks, { name, "SidecarSidebarDirectory" })
+        table.insert(lines, _append(M.PADDING, chunks, #lines, highlights))
+    end
+
+    ---@type table<integer, sidecar.Chunk[]> 0-based row to the chunks drawn at the right edge.
+    local right = {}
 
     ---@type table<integer, sidecar._SidebarLine>
     local entries = {}
 
     --- Add a line to the sidebar.
     ---
+    ---@param guide string The guide lines of the tree.
     ---@param chunks sidecar.Chunk[] The text of the line.
     ---@param entry sidecar._SidebarLine What the line shows.
-    local function add(chunks, entry)
-        table.insert(lines, _append("", chunks, #lines, highlights))
+    ---@param right_chunks sidecar.Chunk[]? Text drawn at the right edge of the window.
+    local function add(guide, chunks, entry, right_chunks)
+        table.insert(
+            lines,
+            _append(M.PADDING, vim.list_extend({ { guide, "SidecarSidebarTree" } }, chunks), #lines, highlights)
+        )
         entries[#lines] = entry
+        right[#lines - 1] = right_chunks
     end
+
+    ---@type table<integer, string> Depth to the path of the last directory drawn at that depth.
+    local directories = {}
 
     for _, row in ipairs(tree.flatten(tree.build(items), collapsed)) do
         local node = row.node
-        local indent = string.rep(_INDENT, row.depth)
+        local parent = directories[row.depth - 1]
 
         if node.kind == "directory" then
-            local chunks = { { indent }, { collapsed[node.path] and "▶ " or "▼ ", "SidecarSidebarFold" } }
-            local icon = M.icon(node.name, true)
+            directories[row.depth] = node.path
 
-            if icon then
+            local folded = collapsed[node.path]
+            local icon = M.icon(node.name, true)
+            local chunks = {}
+
+            -- The icon shows whether the directory is folded, like the snacks explorer. Without an
+            -- icon plugin there is no icon, so an arrow shows it instead.
+            if not icon then
+                table.insert(chunks, { folded and "▶ " or "▼ ", "SidecarSidebarFold" })
+            elseif folded then
                 table.insert(chunks, icon)
+            else
+                table.insert(chunks, { M.OPEN_DIRECTORY_ICON, icon[2] })
             end
 
             table.insert(chunks, { node.name, "SidecarSidebarDirectory" })
-            add(chunks, { key = "directory:" .. node.path, kind = "directory", path = node.path })
-        else
             add(
-                vim.list_extend({ { indent } }, view.format_file(node.item, node.name)),
-                { key = "file:" .. node.path, kind = "file", path = node.path, target = node.item }
+                row.guide,
+                chunks,
+                { key = "directory:" .. node.path, kind = "directory", path = node.path, parent = parent }
+            )
+        else
+            local chunks, right_chunks = view.format_file(node.item, node.name)
+
+            add(
+                row.guide,
+                chunks,
+                { key = "file:" .. node.path, kind = "file", path = node.path, parent = parent, target = node.item },
+                right_chunks
             )
 
-            for index, child in ipairs(view.children and view.children(node.item) or {}) do
-                add(vim.list_extend({ { indent .. _INDENT } }, child.chunks), {
+            local children = view.children and view.children(node.item) or {}
+
+            for index, child in ipairs(children) do
+                add(tree.guide(row.children_indent, index == #children), child.chunks, {
                     key = string.format("child:%s:%d", node.path, index),
                     kind = "child",
                     path = node.path,
+                    parent = parent,
                     target = child.target,
                 })
             end
@@ -234,6 +299,15 @@ local function _render()
         })
     end
 
+    -- "combine" keeps the cursor line highlight under the text, like the rest of the line.
+    for row, chunks in pairs(right) do
+        vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, row, 0, {
+            virt_text = chunks,
+            virt_text_pos = "right_align",
+            hl_mode = "combine",
+        })
+    end
+
     for window, cursor in pairs(cursors) do
         local line = cursor.key and _find_line(cursor.key) or math.min(cursor.line, #lines)
         vim.api.nvim_win_set_cursor(window, { line, 0 })
@@ -242,7 +316,7 @@ end
 
 --- Get the entry on the cursor line, when the current window is the sidebar.
 ---
----@return sidecar._SidebarLine? # The entry, or nil on the title line or outside the sidebar.
+---@return sidecar._SidebarLine? # The entry, or nil on the title or root line or outside the sidebar.
 local function _get_cursor_entry()
     if vim.api.nvim_get_current_buf() ~= _BUFNR then
         return nil
@@ -335,6 +409,31 @@ local _ACTIONS = {
             _VIEW.open(entry.target)
         end,
     },
+    collapse = {
+        desc = "Fold the directory under the cursor, or the directory that holds the line.",
+        callback = function()
+            local entry = _get_cursor_entry()
+
+            if not entry or not _VIEW then
+                return
+            end
+
+            local collapsed = _get_collapsed(_VIEW.name)
+            local directory = entry.parent
+
+            if entry.kind == "directory" and not collapsed[entry.path] then
+                directory = entry.path
+            end
+
+            if not directory then
+                return
+            end
+
+            collapsed[directory] = true
+            _render()
+            vim.api.nvim_win_set_cursor(0, { assert(_find_line("directory:" .. directory)), 0 })
+        end,
+    },
     toggle_reviewed = {
         desc = "Toggle the reviewed mark of the file under the cursor.",
         callback = function()
@@ -372,16 +471,22 @@ local function _get_buffer()
     vim.bo[bufnr].modifiable = false
     vim.bo[bufnr].filetype = "sidecar"
 
-    for name, lhs in pairs(configuration.DATA.checklist.sidebar.keys) do
+    for name, keys in pairs(configuration.DATA.checklist.sidebar.keys) do
         local action = _ACTIONS[name]
 
-        if lhs and action then
-            vim.keymap.set(
-                "n",
-                lhs,
-                action.callback,
-                { buffer = bufnr, nowait = true, desc = "Sidecar: " .. action.desc }
-            )
+        if keys and action then
+            if type(keys) == "string" then
+                keys = { keys }
+            end
+
+            for _, lhs in ipairs(keys) do
+                vim.keymap.set(
+                    "n",
+                    lhs,
+                    action.callback,
+                    { buffer = bufnr, nowait = true, desc = "Sidecar: " .. action.desc }
+                )
+            end
         end
     end
 
@@ -489,9 +594,11 @@ function M.show(view)
 
     _render()
 
-    -- Start on the file of the current buffer, or below the title line when it is not listed.
-    if switched and vim.api.nvim_buf_line_count(bufnr) > 1 then
-        vim.api.nvim_win_set_cursor(window, { 2, 0 })
+    -- Start on the file of the current buffer, or on the first entry when it is not listed.
+    local first = _find_first_entry_line()
+
+    if switched and first then
+        vim.api.nvim_win_set_cursor(window, { first, 0 })
         _follow(vim.api.nvim_get_current_buf())
     end
 end

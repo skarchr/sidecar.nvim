@@ -50,7 +50,7 @@ M.VIEW = {
             { string.format("  %d", #comments), "SidecarChecklistStatus" },
         }
 
-        return title, files
+        return title, files, root
     end,
 
     format_file = function(file, name)

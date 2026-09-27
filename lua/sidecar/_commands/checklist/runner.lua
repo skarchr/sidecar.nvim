@@ -160,8 +160,11 @@ function M.build(root)
         -- Skip directories, e.g. changed submodules.
         if vim.fn.isdirectory(absolute) == 0 then
             ---@type sidecar.ChecklistEntry
-            local entry =
-                vim.tbl_extend("force", file, { absolute = absolute, hash = _DELETED_HASH, line = 1, reviewed = false })
+            local entry = vim.tbl_extend(
+                "force",
+                file,
+                { absolute = absolute, hash = _DELETED_HASH, line = 1, hunks = 1, reviewed = false, reviewed_hunks = 0 }
+            )
             table.insert(entries, entry)
 
             if file.status ~= "deleted" then
@@ -177,21 +180,46 @@ function M.build(root)
         return nil, message
     end
 
-    local first_changes
-    first_changes, message = git.first_changes(root)
+    local changes
+    changes, message = git.changes(root, "HEAD")
 
-    if not first_changes then
+    if not changes then
         return nil, message
     end
 
+    -- With staging, the hunks that are not staged yet are the ones left to review.
+    local unstaged = {}
+
+    if _is_staging() then
+        local index_changes
+        index_changes, message = git.changes(root, "index")
+
+        if not index_changes then
+            return nil, message
+        end
+
+        unstaged = index_changes
+    end
+
     for _, entry in ipairs(entries) do
+        local change = changes[entry.path]
         entry.hash = hashes[entry.path] or entry.hash
-        entry.line = entry.status ~= "deleted" and first_changes[entry.path] or 1
+        entry.line = entry.status ~= "deleted" and change and change.line or 1
+        -- Untracked, binary, and deleted files, and files in a repository without commits, are one change.
+        entry.hunks = change and change.hunks or 1
 
         if _is_staging() then
             entry.reviewed = entry.stage == "staged"
+
+            if entry.stage == "partly_staged" then
+                local left = unstaged[entry.path] and unstaged[entry.path].hunks or 0
+                entry.reviewed_hunks = math.max(entry.hunks - left, 0)
+            else
+                entry.reviewed_hunks = entry.reviewed and entry.hunks or 0
+            end
         else
             entry.reviewed = reviewed[entry.path] == entry.hash
+            entry.reviewed_hunks = entry.reviewed and entry.hunks or 0
         end
     end
 
@@ -302,6 +330,7 @@ local function _set_staged(root, entry, staged)
 
     entry.stage = staged and "staged" or "unstaged"
     entry.reviewed = staged
+    entry.reviewed_hunks = staged and entry.hunks or 0
 
     return true
 end
@@ -338,6 +367,7 @@ function M.set_reviewed(entry, reviewed)
     end
 
     entry.reviewed = reviewed
+    entry.reviewed_hunks = reviewed and entry.hunks or 0
 
     return true
 end

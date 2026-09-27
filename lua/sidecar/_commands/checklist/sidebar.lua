@@ -1,6 +1,7 @@
 --- Show the review checklist in the sidebar: the changed files as a tree, like lazygit.
 
 local checklist = require("sidecar._commands.checklist.runner")
+local configuration = require("sidecar._core.configuration")
 local sidebar = require("sidecar._core.sidebar")
 
 local M = {}
@@ -22,6 +23,53 @@ local _STAGE_HIGHLIGHTS = {
     partly_staged = "SidecarSidebarPartlyStaged",
     unstaged = "SidecarSidebarUnstaged",
 }
+
+--- Get the mark of a file that is not reviewed yet, as `checklist.sidebar.pending_mark` asks.
+---
+---@param entry sidecar.ChecklistEntry The file.
+---@return string # `—`, the hunks left to review (e.g. `4`), or the reviewed hunks of all hunks (e.g. `2/4`).
+local function _get_pending_mark(entry)
+    local style = configuration.DATA.checklist.sidebar.pending_mark
+
+    if style == "hunks" then
+        return tostring(entry.hunks - entry.reviewed_hunks)
+    end
+
+    if style == "progress" then
+        return string.format("%d/%d", entry.reviewed_hunks, entry.hunks)
+    end
+
+    return "—"
+end
+
+--- The groups the summary line counts, in order. Renamed files count as modified and untracked
+--- files as added, to keep the line short.
+---@type { label: string, statuses: sidecar.FileStatus[] }[]
+local _SUMMARY_GROUPS = {
+    { label = "modified", statuses = { "modified", "renamed" } },
+    { label = "added", statuses = { "added", "untracked" } },
+    { label = "deleted", statuses = { "deleted" } },
+}
+
+--- Sum up the changed files, e.g. `3 modified, 1 added, 1 deleted`.
+---
+---@param entries sidecar.ChecklistEntry[] The files.
+---@return string? # The summary, or nil when nothing changed. Groups without files are left out.
+local function _get_summary(entries)
+    local parts = {}
+
+    for _, group in ipairs(_SUMMARY_GROUPS) do
+        local count = #vim.tbl_filter(function(entry)
+            return vim.list_contains(group.statuses, entry.status)
+        end, entries)
+
+        if count > 0 then
+            table.insert(parts, string.format("%d %s", count, group.label))
+        end
+    end
+
+    return #parts > 0 and table.concat(parts, ", ") or nil
+end
 
 --- Find the index of a file in the checklist.
 ---
@@ -55,15 +103,22 @@ M.VIEW = {
             },
         }
 
-        return title, entries
+        local summary = _get_summary(entries)
+
+        return title, entries, checklist.root(), summary and { { summary, "SidecarChecklistStatus" } } or nil
     end,
 
     format_file = function(entry, name)
-        local chunks = {
-            entry.reviewed and { "✓ ", "SidecarChecklistReviewed" } or { "— ", "SidecarChecklistPending" },
-            { _STATUS[entry.status] or "  ", _STAGE_HIGHLIGHTS[entry.stage] },
-            { " " },
-        }
+        local mark = entry.reviewed and { "✓", "SidecarChecklistReviewed" }
+            or { _get_pending_mark(entry), "SidecarChecklistPending" }
+        local on_right = configuration.DATA.checklist.sidebar.mark_position == "right"
+        local chunks = {}
+
+        if not on_right then
+            vim.list_extend(chunks, { mark, { " " } })
+        end
+
+        vim.list_extend(chunks, { { _STATUS[entry.status] or "  ", _STAGE_HIGHLIGHTS[entry.stage] }, { " " } })
 
         local icon = sidebar.icon(name, false)
 
@@ -77,7 +132,7 @@ M.VIEW = {
             table.insert(chunks, { " ← " .. entry.old_path, "SidecarChecklistStatus" })
         end
 
-        return chunks
+        return chunks, on_right and { mark, { sidebar.PADDING } } or nil
     end,
 
     open = function(entry)

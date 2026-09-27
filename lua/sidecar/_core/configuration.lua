@@ -10,8 +10,11 @@ M.DEFAULTS = {
         sidebar = {
             position = "right",
             width = 40,
+            mark_position = "right",
+            pending_mark = "dash",
             keys = {
-                open = "<CR>",
+                open = { "<CR>", "l", "<Right>" },
+                collapse = { "h", "<Left>" },
                 toggle_reviewed = "<Space>",
                 refresh = "R",
                 close = "q",
@@ -66,7 +69,18 @@ end
 ---@param data sidecar.Configuration? Partial settings. Missing keys use defaults.
 ---@return sidecar.ResolvedConfiguration # The complete settings.
 function M.resolve_data(data)
-    return vim.tbl_deep_extend("force", M.DEFAULTS, data or {})
+    local resolved = vim.tbl_deep_extend("force", M.DEFAULTS, data or {})
+
+    -- A list of keys replaces the default list. Neovim 0.10 would merge the two lists by index.
+    local keys = vim.tbl_get(data or {}, "checklist", "sidebar", "keys")
+
+    if type(keys) == "table" and type(resolved.checklist.sidebar.keys) == "table" then
+        for name, lhs in pairs(keys) do
+            resolved.checklist.sidebar.keys[name] = lhs
+        end
+    end
+
+    return resolved
 end
 
 --- Forget the current settings. Used by unit tests.

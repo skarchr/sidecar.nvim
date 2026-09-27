@@ -49,4 +49,27 @@ describe("tree", function()
             _draw({ "a/b/c.lua", "a/d.lua", "e.lua" }, { ["a/b"] = true })
         )
     end)
+
+    it("draws guide lines like the snacks explorer", function()
+        local items = vim.tbl_map(function(path)
+            return { path = path }
+        end, { "a/b/c.lua", "a/b/f.lua", "a/d.lua", "e.lua" })
+
+        local rows = vim.tbl_map(function(row)
+            return row.guide .. row.node.name
+        end, tree.flatten(tree.build(items), {}))
+
+        assert.same(
+            { "├╴a", "│ ├╴b", "│ │ ├╴c.lua", "│ │ └╴f.lua", "│ └╴d.lua", "└╴e.lua" },
+            rows
+        )
+    end)
+
+    it("gives the children of the last node blank guides where the line ends", function()
+        local rows = tree.flatten(tree.build({ { path = "a/b.lua" }, { path = "a/c.lua" } }), {})
+
+        assert.equal("  ", rows[1].children_indent)
+        assert.equal("  └╴", rows[3].guide)
+        assert.equal("    └╴", tree.guide(rows[3].children_indent, true))
+    end)
 end)

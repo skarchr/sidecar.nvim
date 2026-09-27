@@ -87,6 +87,29 @@ describe("health", function()
         assert.same({}, get_issues({ checklist = { provider = "quickfix", sidebar = { keys = { refresh = false } } } }))
     end)
 
+    it("replaces a default list of sidebar keys instead of merging into it", function()
+        local data = configuration.resolve_data({ checklist = { sidebar = { keys = { open = { "o" } } } } })
+        local keys = data.checklist.sidebar.keys
+
+        assert.same({ "o" }, keys.open)
+        assert.same({ "h", "<Left>" }, keys.collapse)
+    end)
+
+    it("accepts a list of sidebar keys", function()
+        assert.same({}, get_issues({ checklist = { sidebar = { keys = { collapse = { "h", "-" } } } } }))
+    end)
+
+    it("reports a list of sidebar keys that is empty or holds something other than keys", function()
+        assert.same(
+            { "checklist.sidebar.keys.open: expected a key, a list of keys, or false, got {}." },
+            get_issues({ checklist = { sidebar = { keys = { open = {} } } } })
+        )
+        assert.same(
+            { 'checklist.sidebar.keys.open: expected a key, a list of keys, or false, got { "l", 1 }.' },
+            get_issues({ checklist = { sidebar = { keys = { open = { "l", 1 } } } } })
+        )
+    end)
+
     it("reports stage_reviewed that is not a boolean", function()
         assert.same(
             { 'checklist.stage_reviewed: expected a boolean, got "yes".' },
@@ -101,6 +124,26 @@ describe("health", function()
         )
     end)
 
+    it("reports a mark position other than left or right", function()
+        assert.same(
+            { 'checklist.sidebar.mark_position: expected "left" or "right", got "end".' },
+            get_issues({ checklist = { sidebar = { mark_position = "end" } } })
+        )
+    end)
+
+    it("accepts every pending mark", function()
+        for _, mark in ipairs({ "dash", "hunks", "progress" }) do
+            assert.same({}, get_issues({ checklist = { sidebar = { pending_mark = mark } } }))
+        end
+    end)
+
+    it("reports an unknown pending mark", function()
+        assert.same(
+            { 'checklist.sidebar.pending_mark: expected "dash", "hunks", or "progress", got "count".' },
+            get_issues({ checklist = { sidebar = { pending_mark = "count" } } })
+        )
+    end)
+
     it("reports a sidebar that is too narrow", function()
         assert.same(
             { "checklist.sidebar.width: expected an integer >= 10, got 5." },
@@ -110,11 +153,11 @@ describe("health", function()
 
     it("reports unknown sidebar keys and keys that are not strings", function()
         assert.same(
-            { 'checklist.sidebar.keys: expected one of open, toggle_reviewed, refresh, close, got "fold".' },
+            { 'checklist.sidebar.keys: expected one of open, collapse, toggle_reviewed, refresh, close, got "fold".' },
             get_issues({ checklist = { sidebar = { keys = { fold = "z" } } } })
         )
         assert.same(
-            { "checklist.sidebar.keys.open: expected a key or false, got true." },
+            { "checklist.sidebar.keys.open: expected a key, a list of keys, or false, got true." },
             get_issues({ checklist = { sidebar = { keys = { open = true } } } })
         )
     end)

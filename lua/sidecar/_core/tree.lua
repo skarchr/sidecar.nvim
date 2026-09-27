@@ -72,22 +72,44 @@ function M.build(items)
     return nodes
 end
 
+--- The guide lines drawn before each node, like the folke/snacks.nvim explorer.
+M.GUIDES = { vertical = "│ ", middle = "├╴", last = "└╴", blank = "  " }
+
+--- Get the guide of a node: `├╴`, or `└╴` for the last node of its directory.
+---
+---@param indent string The guides of the directories above the node.
+---@param last boolean True for the last node of its directory.
+---@return string # The guide to draw before the node.
+function M.guide(indent, last)
+    return indent .. (last and M.GUIDES.last or M.GUIDES.middle)
+end
+
 --- List the visible nodes of a tree from top to bottom.
 ---
 ---@param nodes sidecar.TreeNode[] The tree from `build()`.
 ---@param collapsed table<string, boolean> The paths of directories whose children are hidden.
 ---@param depth integer? The depth of `nodes`. Defaults to 0.
----@param rows { node: sidecar.TreeNode, depth: integer }[]? Filled and returned. Used by recursion.
----@return { node: sidecar.TreeNode, depth: integer }[] # Each visible node with its depth.
-function M.flatten(nodes, collapsed, depth, rows)
+---@param indent string? The guides of the directories above `nodes`. Defaults to none.
+---@param rows sidecar.TreeRow[]? Filled and returned. Used by recursion.
+---@return sidecar.TreeRow[] # Each visible node with its depth and guides.
+function M.flatten(nodes, collapsed, depth, indent, rows)
     depth = depth or 0
+    indent = indent or ""
     rows = rows or {}
 
-    for _, node in ipairs(nodes) do
-        table.insert(rows, { node = node, depth = depth })
+    for index, node in ipairs(nodes) do
+        local last = index == #nodes
+        local children_indent = indent .. (last and M.GUIDES.blank or M.GUIDES.vertical)
+
+        table.insert(rows, {
+            node = node,
+            depth = depth,
+            guide = M.guide(indent, last),
+            children_indent = children_indent,
+        })
 
         if node.kind == "directory" and not collapsed[node.path] then
-            M.flatten(assert(node.children), collapsed, depth + 1, rows)
+            M.flatten(assert(node.children), collapsed, depth + 1, children_indent, rows)
         end
     end
 

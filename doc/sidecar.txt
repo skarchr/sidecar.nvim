@@ -84,8 +84,11 @@ Every option with its default:
             sidebar = {
                 position = "right",
                 width = 40,
+                mark_position = "right",
+                pending_mark = "dash",
                 keys = {
-                    open = "<CR>",
+                    open = { "<CR>", "l", "<Right>" },
+                    collapse = { "h", "<Left>" },
                     toggle_reviewed = "<Space>",
                     refresh = "R",
                     close = "q",
@@ -157,11 +160,35 @@ checklist.sidebar ~
 
     `position`  `"right"` or `"left"`: the side of the editor it opens on.
     `width`     The width of the sidebar window. At least 10.
-    `keys`      The keys of the sidebar window. Set a key to `false` to
-              remove it:
+    `mark_position`
+              `"right"` or `"left"`: where the reviewed mark of a file goes.
+              `"right"` puts it at the right edge of the window, where the
+              folke/snacks.nvim explorer shows the git status. `"left"`
+              puts it before the status of the file.
+    `pending_mark`
+              What the mark of a file that is not reviewed yet shows.
+              A reviewed file always shows `✓`.
+              `"dash"`      `—`. The default.
+              `"hunks"`     The number of hunks left to review, e.g. `4`.
+              `"progress"`  The reviewed hunks of all hunks, e.g. `2/4`.
+              Hunks are cut the same way as the inline diff. An
+              untracked, deleted, or binary file is one hunk. Only
+              |sidecar-config-checklist.stage_reviewed| tracks single
+              hunks: a staged hunk counts as reviewed, so a file with
+              two of four hunks staged shows `2/4` (or `2` left).
+              Without it a file is reviewed as a whole, so the count
+              is all of its hunks (`0/4`).
+    `keys`      The keys of the sidebar window. Each action takes a key,
+              a list of keys, or `false` to remove it. The defaults move
+              around like the folke/snacks.nvim explorer: `j`/`k` (or the
+              arrow keys) go down and up, `l` opens, and `h` folds.
               `open`             Open the file or comment under the cursor
-                                 in the previous window, or fold the
-                                 directory under the cursor.
+                                 in the previous window, or fold or unfold
+                                 the directory under the cursor.
+              `collapse`         Fold the directory under the cursor. On a
+                                 file, a comment, or a folded directory,
+                                 fold the directory that holds it and move
+                                 the cursor there.
               `toggle_reviewed`  Toggle the reviewed mark of the file under
                                  the cursor, like |:Sidecar-toggle|.
               `refresh`          Reload the list.
@@ -169,28 +196,43 @@ checklist.sidebar ~
 >lua
     require("sidecar").setup({
         checklist = {
-            sidebar = { position = "left", keys = { toggle_reviewed = "x" } },
+            sidebar = {
+                position = "left",
+                mark_position = "left",
+                keys = { toggle_reviewed = "x" },
+            },
         },
     })
 <
                                                              *sidecar-sidebar*
-    The checklist lists the changed files as a tree, like lazygit. Folders
-    that only hold one folder are merged (`lua/sidecar`). Each file reads
-    `<mark> <status> <icon><name>`: the mark is `✓` for a reviewed file and
-    `—` otherwise, and the status is `M` (modified), `A` (added), `D`
-    (deleted), `R` (renamed, followed by `← {old path}`), or `??`
-    (untracked). The color of the status shows what is staged: green
-    (`SidecarSidebarStaged`) when every change of the file is staged, yellow
-    (`SidecarSidebarPartlyStaged`) when some changes are staged and others
-    are not (e.g. `MM`), and red (`SidecarSidebarUnstaged`) when nothing is
-    staged or the file is untracked. Staging an untracked file turns `??`
-    into `A`. The title line counts the reviewed files.
+    The checklist lists the changed files as a tree, like lazygit, with guide
+    lines like the folke/snacks.nvim explorer. Folders that only hold one
+    folder are merged (`lua/sidecar`). Each file reads
+    `<status> <icon><name>` with its mark at the right edge of the window
+    (see `mark_position` in |sidecar-config-checklist.sidebar|): the mark is
+    `✓` for a reviewed file and `—` otherwise (or a hunk count, see
+    `pending_mark`), and the status is `M`
+    (modified), `A` (added), `D` (deleted), `R` (renamed, followed by
+    `← {old path}`), or `??` (untracked). The color of the status shows
+    what is staged: green (`SidecarSidebarStaged`) when every change of the
+    file is staged, yellow (`SidecarSidebarPartlyStaged`) when some changes
+    are staged and others are not (e.g. `MM`), and red
+    (`SidecarSidebarUnstaged`) when nothing is staged or the file is
+    untracked. Staging an untracked file turns `??`
+    into `A`. The title line counts the reviewed files. The line below it
+    sums up the changed files in `SidecarChecklistStatus`, e.g.
+    `3 modified, 1 added, 1 deleted`: renamed files count as modified and
+    untracked files as added. Below it, the repository folder is the root
+    of the tree. One space keeps the text off the left, top, and right
+    edges of the window.
 
     The comment list shows the commented files the same way, each followed by
     its comments as `L{line} {first line of text}`.
 
     Icons come from echasnovski/mini.icons or nvim-web-devicons when one of
-    them is installed. Otherwise there are none.
+    them is installed. An open directory shows `󰝰`, like the
+    folke/snacks.nvim explorer. Without an icon plugin there are no icons,
+    and directories show `▼` when open and `▶` when folded.
 
     The sidebar opens without moving the cursor. Its cursor follows the file
     you are editing, and it reloads when you write a file or Neovim gains
@@ -549,17 +591,24 @@ SidecarChecklistReviewed
                         The `✓` mark of a reviewed file in the sidebar and
                         the snacks checklist picker. Links to
                         |hl-DiagnosticOk|.
-SidecarChecklistPending The `—` mark of a file still to review, and the name
+SidecarChecklistPending The mark of a file still to review, and the name
                         of a reviewed file in the sidebar. Links to
                         `Comment`.
 SidecarChecklistStatus  The file status (`modified`, `untracked`, ...) in the
-                        snacks checklist picker, and counts and old paths in
-                        the sidebar. The colors of `Comment`, in italics.
+                        snacks checklist picker, and counts, the summary of
+                        changed files, and old paths in the sidebar. The
+                        colors of `Comment`, in italics.
+SidecarSidebar          The background and text of the sidebar window. Links
+                        to |hl-NormalFloat|, like the folke/snacks.nvim
+                        explorer. Link it to |hl-Normal| to use the editor
+                        background.
 SidecarSidebarTitle     The title line of the sidebar. Links to |hl-Title|.
 SidecarSidebarDirectory Directory names in the sidebar. Links to
                         |hl-Directory|.
-SidecarSidebarFold      The `▼` and `▶` of directories in the sidebar. Links
-                        to |hl-NonText|.
+SidecarSidebarFold      The `▼` and `▶` of directories in the sidebar when no
+                        icon plugin is installed. Links to |hl-NonText|.
+SidecarSidebarTree      The guide lines of the tree (`│`, `├╴`, `└╴`) in the
+                        sidebar. Links to |hl-LineNr|.
 SidecarSidebarStaged    The status of a file whose changes are all staged in
                         the sidebar. Links to `Added`.
 SidecarSidebarPartlyStaged

@@ -23,11 +23,14 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 No `setup()` call is needed, and the plugin loads itself lazily.
 
 By default the checklist and the comments show in a sidebar on the right: the changed files as a tree, like lazygit,
-each with a reviewed mark. In the sidebar, `<CR>` opens a file (or folds a folder), `<Space>` toggles the reviewed
+each with a reviewed mark at the right edge (or before the file with `sidebar = { mark_position = "left" }`). A file
+still to review shows `—`, or its hunk count with `sidebar = { pending_mark = "hunks" }` (`4`) or `"progress"` (`2/4`,
+counting staged hunks with `stage_reviewed`). The sidebar moves around like the snacks.nvim explorer: `l`, `<Right>`, or `<CR>` opens a
+file (or folds a folder), `h` or `<Left>` folds the folder under or around the cursor, `<Space>` toggles the reviewed
 mark, `R` reloads, and `q` closes it. `<Plug>(SidecarChecklist)` toggles it. Icons show when
 [mini.icons](https://github.com/echasnovski/mini.icons) or
 [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) is installed. See
-`:help sidecar-config-checklist.sidebar` to move it or change its keys.
+`:help sidecar-config-checklist.sidebar` to move it to the left (`sidebar = { position = "left" }`) or change its keys.
 
 To use the quickfix list instead (the default before the sidebar existed):
 
