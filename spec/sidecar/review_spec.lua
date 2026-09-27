@@ -52,6 +52,29 @@ describe("review session", function()
         assert.is_true(diff.is_enabled(vim.api.nvim_get_current_buf()))
     end)
 
+    it("puts the cursor on the first change of the file it opens and scrolls to it", function()
+        local lines = {}
+
+        for number = 1, 100 do
+            table.insert(lines, tostring(number))
+        end
+
+        repo.write(root, "c.lua", lines)
+        repo.git(root, { "commit", "-q", "-m", "long", "c.lua" })
+        lines[80] = "eighty"
+        lines[90] = "ninety"
+        repo.write(root, "c.lua", lines)
+        require("sidecar").review()
+
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        require("sidecar").next()
+
+        assert.equal("c.lua", _current_file(root))
+        assert.same({ 80, 0 }, vim.api.nvim_win_get_cursor(0))
+        assert.is_true(vim.fn.line("w0") <= 80 and 80 <= vim.fn.line("w$"))
+        assert.equal(80, vim.fn.getqflist()[3].lnum)
+    end)
+
     it("marks the current file reviewed and moves to the next unreviewed file", function()
         require("sidecar").review()
 

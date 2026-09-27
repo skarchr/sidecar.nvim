@@ -95,7 +95,7 @@ local function _to_items(entries)
         end
 
         local item = {
-            lnum = 1,
+            lnum = entry.line,
             col = 1,
             text = string.format("[%s] %s", entry.reviewed and "x" or " ", status),
             user_data = { sidecar = { path = entry.path, reviewed = entry.reviewed, status = status } },
@@ -160,7 +160,8 @@ function M.build(root)
         -- Skip directories, e.g. changed submodules.
         if vim.fn.isdirectory(absolute) == 0 then
             ---@type sidecar.ChecklistEntry
-            local entry = vim.tbl_extend("force", file, { absolute = absolute, hash = _DELETED_HASH, reviewed = false })
+            local entry =
+                vim.tbl_extend("force", file, { absolute = absolute, hash = _DELETED_HASH, line = 1, reviewed = false })
             table.insert(entries, entry)
 
             if file.status ~= "deleted" then
@@ -176,8 +177,16 @@ function M.build(root)
         return nil, message
     end
 
+    local first_changes
+    first_changes, message = git.first_changes(root)
+
+    if not first_changes then
+        return nil, message
+    end
+
     for _, entry in ipairs(entries) do
         entry.hash = hashes[entry.path] or entry.hash
+        entry.line = entry.status ~= "deleted" and first_changes[entry.path] or 1
 
         if _is_staging() then
             entry.reviewed = entry.stage == "staged"

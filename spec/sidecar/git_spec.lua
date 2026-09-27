@@ -45,3 +45,49 @@ describe("git.split_lines", function()
         assert.same({ "a", "", "b" }, git.split_lines("a\n\nb"))
     end)
 end)
+
+describe("git.parse_first_changes", function()
+    it("reads the first changed line of each file, whatever its path", function()
+        local output = table.concat({
+            'diff --git "a/q\\"t.lua" "b/q\\"t.lua"',
+            "index d00491f..0cfbf08 100644",
+            '--- "a/q\\"t.lua"',
+            '+++ "b/q\\"t.lua"',
+            "@@ -1 +1 @@",
+            "-1",
+            "+2",
+            "diff --git a/x y.lua b/x y.lua",
+            "index de98044..7be73ce 100644",
+            "--- a/x y.lua\t",
+            "+++ b/x y.lua\t",
+            "@@ -2 +2 @@ local a",
+            "-b",
+            "+++ b/not a header.lua",
+            "@@ -9,0 +10,2 @@",
+            "+x",
+            'diff --git "a/\\303\\244.lua" "b/\\303\\244.lua"',
+            "index 7898192..6178079 100644",
+            '--- "a/\\303\\244.lua"',
+            '+++ "b/\\303\\244.lua"',
+            "@@ -1,2 +0,0 @@",
+            "-a",
+            "-b",
+            "diff --git a/gone.lua b/gone.lua",
+            "deleted file mode 100644",
+            "--- a/gone.lua",
+            "+++ /dev/null",
+            "@@ -1 +0,0 @@",
+            "-gone",
+            "diff --git a/image.png b/image.png",
+            "index 1111111..2222222 100644",
+            "Binary files a/image.png and b/image.png differ",
+            "",
+        }, "\n")
+
+        assert.same({ ['q"t.lua'] = 1, ["x y.lua"] = 2, ["ä.lua"] = 1 }, git.parse_first_changes(output))
+    end)
+
+    it("returns nothing when nothing changed", function()
+        assert.same({}, git.parse_first_changes(""))
+    end)
+end)

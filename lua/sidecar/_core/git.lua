@@ -273,6 +273,107 @@ function M.status(root)
     return M.parse_status(output), nil
 end
 
+--- The characters that git escapes with a backslash in quoted paths.
+local _ESCAPES = { a = "\a", b = "\b", t = "\t", n = "\n", v = "\v", f = "\f", r = "\r", ['"'] = '"', ["\\"] = "\\" }
+
+--- Undo the C-style quoting that git applies to paths with unusual characters, e.g. `"b/\303\244.lua"`.
+---
+---@param text string The path as git printed it.
+---@return string # The path.
+local function _unquote(text)
+    if text:sub(1, 1) ~= '"' or text:sub(-1) ~= '"' then
+        return text
+    end
+
+    local bytes = {}
+    local index = 2
+
+    while index < #text do
+        local character = text:sub(index, index)
+
+        if character ~= "\\" then
+            table.insert(bytes, character)
+            index = index + 1
+        else
+            local octal = text:match("^[0-7][0-7][0-7]", index + 1)
+
+            if octal then
+                table.insert(bytes, string.char(tonumber(octal, 8)))
+                index = index + 4
+            else
+                local escaped = text:sub(index + 1, index + 1)
+                table.insert(bytes, _ESCAPES[escaped] or escaped)
+                index = index + 2
+            end
+        end
+    end
+
+    return table.concat(bytes)
+end
+
+--- Parse the output of `git diff -U0 --src-prefix=a/ --dst-prefix=b/` into the first changed line of each file.
+---
+---@param output string The raw output.
+---@return table<string, integer> # Each changed path mapped to the first line of its first hunk, in the new version.
+function M.parse_first_changes(output)
+    local lines = {}
+    local path = nil
+    local in_header = false
+
+    for _, line in ipairs(vim.split(output, "\n", { plain = true })) do
+        if vim.startswith(line, "diff --git ") then
+            path = nil
+            in_header = true
+        elseif in_header and vim.startswith(line, "+++ ") then
+            -- git adds a tab after paths that contain a space.
+            local name = _unquote((line:sub(5):gsub("\t$", "")))
+            path = vim.startswith(name, "b/") and name:sub(3) or nil
+        elseif vim.startswith(line, "@@ ") then
+            in_header = false
+            local start = line:match("^@@ %-[%d,]+ %+(%d+)")
+
+            if path and start and not lines[path] then
+                -- A pure deletion starts at the line above the removed lines, or at 0 for the top of the file.
+                lines[path] = math.max(tonumber(start) or 1, 1)
+            end
+        end
+    end
+
+    return lines
+end
+
+--- Find the first changed line of every file that differs from HEAD.
+---
+--- Renames are shown as a new file, the same way the inline diff shows them.
+---
+---@param root string The repository root.
+---@return table<string, integer>? # Each changed path mapped to its first changed line. Empty without commits.
+---@return string? # The error message.
+function M.first_changes(root)
+    if not M.head_sha(root) then
+        return {}, nil
+    end
+
+    local output, message = _output({
+        "diff",
+        "HEAD",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--histogram",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+    }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    return M.parse_first_changes(output), nil
+end
+
 --- Stage every change of files, including deletions.
 ---
 ---@param root string The repository root.

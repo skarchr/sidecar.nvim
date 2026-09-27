@@ -174,6 +174,8 @@
 ---    The absolute path of the file.
 ---@field hash string
 ---    The content hash of the file (`"deleted"` for deleted files).
+---@field line integer
+---    The first changed line, where opening the file puts the cursor. 1 for new and deleted files.
 ---@field reviewed boolean
 ---    True when the file was marked reviewed and has not changed since.
 

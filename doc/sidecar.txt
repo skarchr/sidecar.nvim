@@ -304,6 +304,10 @@ COMMANDS                                                    *sidecar-commands*
     listed file shows its inline diff. Deleted files open as read-only
     `sidecar://HEAD/{path}` buffers that show their old content.
 
+    Opening a file from the checklist, from any provider or with
+    |:Sidecar-next| and |:Sidecar-prev|, puts the cursor on its first change
+    compared to HEAD and scrolls to it. New and deleted files open on line 1.
+
     Each entry reads `[ ] {status}` or `[x] {status}` when reviewed. A file
     stays reviewed until its content changes. With
     |sidecar-config-checklist.stage_reviewed|, a file is reviewed while all
