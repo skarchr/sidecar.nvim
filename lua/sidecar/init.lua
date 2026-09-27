@@ -19,7 +19,7 @@ function M.setup(data)
     require("sidecar._core.configuration").set_data(data)
 end
 
---- Start a review: list the changed files and show their diffs inline.
+--- Start a review: list the changed files, open the first one, and show their diffs inline.
 function M.review()
     _initialize()
     require("sidecar._commands.review.runner").start()

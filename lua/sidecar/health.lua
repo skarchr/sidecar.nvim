@@ -31,6 +31,10 @@ function M.get_issues(data)
         add("checklist.provider", provider, '"sidebar", "quickfix", "trouble", or "snacks"')
     end
 
+    if type(data.checklist.stage_reviewed) ~= "boolean" then
+        add("checklist.stage_reviewed", data.checklist.stage_reviewed, "a boolean")
+    end
+
     local sidebar = data.checklist.sidebar
 
     if type(sidebar) ~= "table" then

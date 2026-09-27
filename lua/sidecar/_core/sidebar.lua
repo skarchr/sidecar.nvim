@@ -464,7 +464,8 @@ end
 
 --- Show a view in the sidebar.
 ---
---- Opens the sidebar window when the current tabpage has none. The cursor stays in the current window.
+--- Opens the sidebar window when the current tabpage has none. The cursor stays in the current window,
+--- and the sidebar cursor starts on the file of the current buffer.
 ---
 ---@param view sidecar.SidebarView The view to show.
 function M.show(view)
@@ -488,9 +489,10 @@ function M.show(view)
 
     _render()
 
-    -- Start below the title line.
+    -- Start on the file of the current buffer, or below the title line when it is not listed.
     if switched and vim.api.nvim_buf_line_count(bufnr) > 1 then
         vim.api.nvim_win_set_cursor(window, { 2, 0 })
+        _follow(vim.api.nvim_get_current_buf())
     end
 end
 

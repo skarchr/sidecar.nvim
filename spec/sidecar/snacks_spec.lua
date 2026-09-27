@@ -206,14 +206,15 @@ describe("snacks provider", function()
         assert.equal("DiagnosticOk", vim.api.nvim_get_hl(0, { name = "SidecarChecklistReviewed" }).link)
     end)
 
-    it("selects the file of the current buffer in the checklist picker", function()
+    it("opens the first file behind the checklist picker and selects it", function()
         vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
         require("sidecar").review()
         local picker = _make_shown_picker()
 
         calls[1].options.on_show(picker)
 
-        assert.same({ 2 }, picker.viewed)
+        assert.equal(vim.fs.joinpath(root, "a.lua"), vim.api.nvim_buf_get_name(0))
+        assert.same({ 1 }, picker.viewed)
     end)
 
     it("selects the file of the current buffer when the checklist is shown again", function()
@@ -228,11 +229,12 @@ describe("snacks provider", function()
     end)
 
     it("keeps the picker cursor when the current buffer is not in the checklist", function()
-        vim.cmd.enew()
         require("sidecar").review()
+        vim.cmd.enew()
+        require("sidecar").checklist()
         local picker = _make_shown_picker()
 
-        calls[1].options.on_show(picker)
+        calls[2].options.on_show(picker)
 
         assert.same({}, picker.viewed)
     end)
@@ -249,11 +251,12 @@ describe("snacks provider", function()
                 },
             },
         }
-        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
         require("sidecar").review()
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        require("sidecar").checklist()
         local picker = _make_shown_picker()
 
-        calls[1].options.on_show(picker)
+        calls[2].options.on_show(picker)
 
         assert.same({ 2 }, picker.viewed)
         assert.equal(1, #shown)
@@ -262,13 +265,13 @@ describe("snacks provider", function()
 
     it("draws the inline diff in the preview of a file that is not loaded", function()
         require("sidecar").review()
-        local item = vim.fn.getqflist({ all = true }).items[1]
+        local item = vim.fn.getqflist({ all = true }).items[2]
         local ctx = { item = { item = item, buf = item.bufnr }, buf = vim.api.nvim_create_buf(false, true) }
 
         calls[1].options.preview(ctx)
 
-        assert.same({ "A" }, vim.api.nvim_buf_get_lines(ctx.buf, 0, -1, false))
-        assert.same({ added = { 0 }, deleted = { "a" } }, _get_diff(ctx.buf))
+        assert.same({ "B" }, vim.api.nvim_buf_get_lines(ctx.buf, 0, -1, false))
+        assert.same({ added = { 0 }, deleted = { "b" } }, _get_diff(ctx.buf))
         assert.is_false(vim.api.nvim_buf_is_loaded(item.bufnr))
     end)
 

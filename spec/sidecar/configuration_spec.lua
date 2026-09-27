@@ -87,6 +87,13 @@ describe("health", function()
         assert.same({}, get_issues({ checklist = { provider = "quickfix", sidebar = { keys = { refresh = false } } } }))
     end)
 
+    it("reports stage_reviewed that is not a boolean", function()
+        assert.same(
+            { 'checklist.stage_reviewed: expected a boolean, got "yes".' },
+            get_issues({ checklist = { stage_reviewed = "yes" } })
+        )
+    end)
+
     it("reports a sidebar position other than left or right", function()
         assert.same(
             { 'checklist.sidebar.position: expected "left" or "right", got "top".' },

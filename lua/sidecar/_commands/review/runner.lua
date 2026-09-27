@@ -3,12 +3,22 @@
 
 local checklist = require("sidecar._commands.checklist.runner")
 local diff = require("sidecar._commands.diff.runner")
+local git = require("sidecar._core.git")
 local sidebar = require("sidecar._core.sidebar")
 
 local M = {}
 
+--- Milliseconds to wait after the git index changes before refreshing the checklist.
+local _INDEX_DEBOUNCE_MS = 200
+
 ---@type integer? The autocommand group of the active session.
 local _AUGROUP = nil
+
+---@type uv.uv_fs_event_t? Watches the git directory of the active session.
+local _WATCHER = nil
+
+---@type uv.uv_timer_t? Waits for git to finish writing the index before refreshing.
+local _TIMER = nil
 
 --- Show the inline diff if the buffer is a file in the checklist.
 ---
@@ -34,6 +44,69 @@ local function _require_session()
     return false
 end
 
+--- Stop watching the git index.
+local function _unwatch_index()
+    if _WATCHER then
+        _WATCHER:close()
+        _WATCHER = nil
+    end
+
+    if _TIMER then
+        _TIMER:close()
+        _TIMER = nil
+    end
+end
+
+--- Refresh the checklist whenever the git index changes, e.g. when files or hunks are
+--- staged by gitsigns, lazygit, or a shell.
+local function _watch_index()
+    local git_dir, message = git.git_dir(assert(checklist.root()))
+
+    if not git_dir then
+        vim.notify("Sidecar: Cannot watch the git index: " .. message, vim.log.levels.ERROR)
+
+        return
+    end
+
+    local watcher = assert(vim.uv.new_fs_event())
+    local timer = assert(vim.uv.new_timer())
+
+    local refresh = vim.schedule_wrap(function()
+        if _TIMER == timer then
+            checklist.refresh()
+        end
+    end)
+
+    local ok, error_message = watcher:start(git_dir, {}, function(watch_error, filename)
+        if watch_error then
+            vim.schedule(function()
+                vim.notify(
+                    string.format('Sidecar: Stopped watching "%s": %s', git_dir, watch_error),
+                    vim.log.levels.ERROR
+                )
+            end)
+
+            return
+        end
+
+        -- libuv sometimes passes no file name. Refresh then, to be safe.
+        if filename == nil or filename == "index" then
+            timer:start(_INDEX_DEBOUNCE_MS, 0, refresh)
+        end
+    end)
+
+    if not ok then
+        watcher:close()
+        timer:close()
+        vim.notify(string.format('Sidecar: Cannot watch "%s": %s', git_dir, error_message), vim.log.levels.ERROR)
+
+        return
+    end
+
+    _WATCHER = watcher
+    _TIMER = timer
+end
+
 --- Start a review of the repository in the current directory.
 function M.start()
     local entries = checklist.open()
@@ -49,6 +122,8 @@ function M.start()
     end
 
     _AUGROUP = vim.api.nvim_create_augroup("sidecar_review", { clear = true })
+    _unwatch_index()
+    _watch_index()
 
     vim.api.nvim_create_autocmd("BufEnter", {
         group = _AUGROUP,
@@ -140,6 +215,7 @@ function M.done()
 
     vim.api.nvim_del_augroup_by_id(assert(_AUGROUP))
     _AUGROUP = nil
+    _unwatch_index()
     diff.disable_all()
 
     if sidebar.is_showing("checklist") then

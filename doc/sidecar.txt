@@ -35,11 +35,11 @@ sidecar needs Neovim 0.10 or newer and `git`. gitsigns.nvim is not needed.
 ==============================================================================
 WORKFLOW                                                    *sidecar-workflow*
 
-1. Run |:Sidecar-review|. The checklist opens in the sidebar and every listed
-   file shows its inline diff when you enter it.
-2. Press your |<Plug>(SidecarNext)| key to open the first file. Press it again
-   when you are done with a file: it marks the file reviewed and opens the
-   next unreviewed one.
+1. Run |:Sidecar-review|. The checklist opens in the sidebar, the first file
+   opens with the focus, and every listed file shows its inline diff when you
+   enter it.
+2. Press your |<Plug>(SidecarNext)| key when you are done with a file: it
+   marks the file reviewed and opens the next unreviewed one.
 3. Comment on code with |<Plug>(SidecarComment)|, in normal or visual mode.
 4. Run |:Sidecar-export| and paste the result into the agent.
 5. Run |:Sidecar-done| to hide the diffs.
@@ -80,6 +80,7 @@ Every option with its default:
     {
         checklist = {
             provider = "sidebar",
+            stage_reviewed = false,
             sidebar = {
                 position = "right",
                 width = 40,
@@ -129,6 +130,26 @@ checklist.provider ~
     The snacks picker closes when you pick a file. Use
     |<Plug>(SidecarChecklist)| or |<Plug>(SidecarComments)| to show it again.
 
+                                     *sidecar-config-checklist.stage_reviewed*
+checklist.stage_reviewed ~
+    When `true`, the reviewed mark is the staged state of the file, with
+    every provider:
+
+    - Marking a file reviewed (|:Sidecar-toggle|, |:Sidecar-next|, or the
+      `toggle_reviewed` key of the sidebar) stages it with `git add --all`,
+      deletions included.
+    - Clearing the mark unstages it with `git reset`, keeping its changes. A
+      renamed file is split back into a deleted and an untracked file.
+    - A file is reviewed when all its changes are staged, however you staged
+      them: hunk by hunk with gitsigns, from lazygit, or from a shell. A file
+      with unstaged changes left (e.g. `MM`) is not reviewed.
+
+    The marks saved in `reviewed.json` (see |sidecar-storage|) are ignored
+    and kept. Defaults to `false`.
+>lua
+    require("sidecar").setup({ checklist = { stage_reviewed = true } })
+<
+
                                             *sidecar-config-checklist.sidebar*
 checklist.sidebar ~
     Settings for the sidebar, used when |sidecar-config-checklist.provider| is
@@ -158,7 +179,12 @@ checklist.sidebar ~
     `<mark> <status> <icon><name>`: the mark is `✓` for a reviewed file and
     `—` otherwise, and the status is `M` (modified), `A` (added), `D`
     (deleted), `R` (renamed, followed by `← {old path}`), or `??`
-    (untracked). The title line counts the reviewed files.
+    (untracked). The color of the status shows what is staged: green
+    (`SidecarSidebarStaged`) when every change of the file is staged, yellow
+    (`SidecarSidebarPartlyStaged`) when some changes are staged and others
+    are not (e.g. `MM`), and red (`SidecarSidebarUnstaged`) when nothing is
+    staged or the file is untracked. Staging an untracked file turns `??`
+    into `A`. The title line counts the reviewed files.
 
     The comment list shows the commented files the same way, each followed by
     its comments as `L{line} {first line of text}`.
@@ -168,7 +194,8 @@ checklist.sidebar ~
 
     The sidebar opens without moving the cursor. Its cursor follows the file
     you are editing, and it reloads when you write a file or Neovim gains
-    focus.
+    focus. During a review it also reloads when the git index changes, e.g.
+    when you stage a hunk.
 
                                              *sidecar-config-checklist.snacks*
 checklist.snacks ~
@@ -271,12 +298,19 @@ COMMANDS                                                    *sidecar-commands*
                                                              *:Sidecar-review*
 :Sidecar review
     List the changed files of the repository in the current directory and
-    start a review. While the review runs, entering a listed file shows its
-    inline diff. Deleted files open as read-only `sidecar://HEAD/{path}`
-    buffers that show their old content.
+    start a review. The first file in the checklist opens in the current
+    window and keeps the focus (with the snacks picker, the picker takes the
+    focus and the file opens behind it). While the review runs, entering a
+    listed file shows its inline diff. Deleted files open as read-only
+    `sidecar://HEAD/{path}` buffers that show their old content.
 
     Each entry reads `[ ] {status}` or `[x] {status}` when reviewed. A file
-    stays reviewed until its content changes.
+    stays reviewed until its content changes. With
+    |sidecar-config-checklist.stage_reviewed|, a file is reviewed while all
+    its changes are staged.
+
+    While the review runs, the checklist reloads when the git index changes,
+    e.g. when you stage files or hunks.
 
                                                                *:Sidecar-next*
 :Sidecar next
@@ -304,7 +338,8 @@ COMMANDS                                                    *sidecar-commands*
                                                              *:Sidecar-toggle*
 :Sidecar toggle
     Toggle the reviewed mark of the current file, or of the entry under the
-    cursor in the checklist window or the sidebar.
+    cursor in the checklist window or the sidebar. With
+    |sidecar-config-checklist.stage_reviewed|, stage or unstage the file.
 
                                                                *:Sidecar-diff*
 :Sidecar diff
@@ -521,11 +556,13 @@ SidecarSidebarDirectory Directory names in the sidebar. Links to
                         |hl-Directory|.
 SidecarSidebarFold      The `▼` and `▶` of directories in the sidebar. Links
                         to |hl-NonText|.
-SidecarSidebarAdded     The `A` and `??` status in the sidebar. Links to
-                        `Added`.
-SidecarSidebarChanged   The `M` and `R` status in the sidebar. Links to
-                        `Changed`.
-SidecarSidebarRemoved   The `D` status in the sidebar. Links to `Removed`.
+SidecarSidebarStaged    The status of a file whose changes are all staged in
+                        the sidebar. Links to `Added`.
+SidecarSidebarPartlyStaged
+                        The status of a file with both staged and unstaged
+                        changes in the sidebar. Links to |hl-WarningMsg|.
+SidecarSidebarUnstaged  The status of an untracked file or a file with no
+                        staged changes in the sidebar. Links to `Removed`.
 
 ==============================================================================
 STORAGE                                                      *sidecar-storage*
@@ -534,6 +571,8 @@ sidecar keeps its data in the repository's git directory, so it never shows
 up in `git status` or in the checklist:
 
     `<git-dir>/sidecar/reviewed.json`   Reviewed files and their content hash.
+                                      Unused with
+                                      |sidecar-config-checklist.stage_reviewed|.
     `<git-dir>/sidecar/comments.json`   Every comment.
     `<git-dir>/sidecar/review.md`       The last export.
 

@@ -1,5 +1,6 @@
 --- The review checklist: every changed file, shown in the quickfix list with a reviewed mark.
 
+local configuration = require("sidecar._core.configuration")
 local diff = require("sidecar._commands.diff.runner")
 local git = require("sidecar._core.git")
 local list = require("sidecar._core.list")
@@ -112,7 +113,19 @@ local function _to_items(entries)
     return items
 end
 
+--- Check whether reviewed marks are the staged state of each file.
+---
+---@return boolean # True when `checklist.stage_reviewed` is on.
+local function _is_staging()
+    configuration.initialize_data_if_needed()
+
+    return configuration.DATA.checklist.stage_reviewed
+end
+
 --- Read the changed files of the repository and whether each one was reviewed.
+---
+--- With `checklist.stage_reviewed`, a file is reviewed when all its changes are staged.
+--- Otherwise it is reviewed when it was marked reviewed and has not changed since.
 ---
 ---@param root string The repository root.
 ---@return sidecar.ChecklistEntry[]? # The checklist.
@@ -124,11 +137,17 @@ function M.build(root)
         return nil, message
     end
 
-    local reviewed
-    reviewed, message = store.read(root, _REVIEWED_FILE)
+    local reviewed = {}
 
-    if not reviewed then
-        return nil, message
+    if not _is_staging() then
+        local saved
+        saved, message = store.read(root, _REVIEWED_FILE)
+
+        if not saved then
+            return nil, message
+        end
+
+        reviewed = saved
     end
 
     ---@type sidecar.ChecklistEntry[]
@@ -159,7 +178,12 @@ function M.build(root)
 
     for _, entry in ipairs(entries) do
         entry.hash = hashes[entry.path] or entry.hash
-        entry.reviewed = reviewed[entry.path] == entry.hash
+
+        if _is_staging() then
+            entry.reviewed = entry.stage == "staged"
+        else
+            entry.reviewed = reviewed[entry.path] == entry.hash
+        end
     end
 
     table.sort(entries, function(left, right)
@@ -230,6 +254,13 @@ function M.entries()
     return _ENTRIES
 end
 
+--- Get the repository root of the checklist.
+---
+---@return string? # The root, or nil if the checklist was never shown.
+function M.root()
+    return _ROOT
+end
+
 --- Get the quickfix list id of the checklist.
 ---
 ---@return integer? # The id, or nil if the checklist was never shown.
@@ -237,13 +268,49 @@ function M.list_id()
     return _LIST_ID
 end
 
+--- Stage or unstage every change of an entry.
+---
+---@param root string The repository root.
+---@param entry sidecar.ChecklistEntry The file.
+---@param staged boolean True to stage the file, false to unstage it.
+---@return boolean # True on success. Errors are reported to the user.
+local function _set_staged(root, entry, staged)
+    local message
+
+    if staged then
+        -- The index no longer has the old path of a rename, so `git add` would reject it.
+        message = git.stage(root, { entry.path })
+    else
+        -- Unstage both paths of a rename, or the old path stays deleted in the index.
+        message = git.unstage(root, { entry.path, entry.old_path })
+    end
+
+    if message then
+        _error(message)
+
+        return false
+    end
+
+    entry.stage = staged and "staged" or "unstaged"
+    entry.reviewed = staged
+
+    return true
+end
+
 --- Save the reviewed mark of an entry.
+---
+--- With `checklist.stage_reviewed`, stage the file to mark it and unstage it to clear the mark.
 ---
 ---@param entry sidecar.ChecklistEntry The file to mark.
 ---@param reviewed boolean True to mark it reviewed, false to clear the mark.
 ---@return boolean # True on success. Errors are reported to the user.
 function M.set_reviewed(entry, reviewed)
     local root = assert(_ROOT)
+
+    if _is_staging() then
+        return _set_staged(root, entry, reviewed)
+    end
+
     local data, message = store.read(root, _REVIEWED_FILE)
 
     if not data then
@@ -502,7 +569,9 @@ local function _get_list_options()
     return { snacks = _get_snacks_options(), sidebar = require("sidecar._commands.checklist.sidebar").VIEW }
 end
 
---- Build the checklist for the repository of the current directory and show it.
+--- Build the checklist for the repository of the current directory, open its first file, and show it.
+---
+--- The first file keeps the focus, except with the snacks picker, which needs it for typing.
 ---
 ---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
 function M.open()
@@ -514,7 +583,17 @@ function M.open()
         return nil
     end
 
+    if not vim.tbl_isempty(entries) then
+        M.jump(1)
+    end
+
+    local window = vim.api.nvim_get_current_win()
     list.open(assert(_LIST_ID), _get_list_options())
+
+    -- `:copen` (and trouble, when configured to) moves the focus into the list.
+    if configuration.DATA.checklist.provider ~= "snacks" and vim.api.nvim_win_is_valid(window) then
+        vim.api.nvim_set_current_win(window)
+    end
 
     return entries
 end

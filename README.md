@@ -53,6 +53,14 @@ vim.g.sidecar_configuration = {
 }
 ```
 
+To stage files as you review them, like lazygit, turn on `stage_reviewed`. Marking a file reviewed stages it,
+clearing the mark unstages it, and a file whose changes are all staged (e.g. hunk by hunk with gitsigns) is reviewed
+(see `:help sidecar-config-checklist.stage_reviewed`):
+
+```lua
+vim.g.sidecar_configuration = { checklist = { stage_reviewed = true } }
+```
+
 sidecar never creates key mappings. A suggested set:
 
 ```lua
@@ -71,7 +79,7 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 
 | Command                     | Mapping                         | Description                                                    |
 | --------------------------- | ------------------------------- | -------------------------------------------------------------- |
-| `:Sidecar review`           |                                 | List changed files and show their diffs when you enter them.   |
+| `:Sidecar review`           |                                 | List changed files, open the first, and show diffs on enter.   |
 | `:Sidecar next`             | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
 | `:Sidecar prev`             | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
 | `:Sidecar checklist`        | `<Plug>(SidecarChecklist)`      | Show or hide the checklist (show again after a picker closed). |

@@ -15,10 +15,16 @@
 
 ---@class sidecar.ResolvedConfiguration
 ---    The user settings merged over the defaults, so every field is set.
----@field checklist { provider: sidecar.ListProvider, sidebar: sidecar.ResolvedConfigurationSidebar, snacks: table }
+---@field checklist sidecar.ResolvedConfigurationChecklist
 ---@field diff { debounce_ms: integer }
 ---@field comment { border: string | string[], width: integer, height: integer, sign: string | false }
 ---@field export { header: { review: string, notes: string }, include_snippet: boolean, register: string }
+
+---@class sidecar.ResolvedConfigurationChecklist
+---@field provider sidecar.ListProvider
+---@field stage_reviewed boolean
+---@field sidebar sidecar.ResolvedConfigurationSidebar
+---@field snacks table
 
 ---@class sidecar.ResolvedConfigurationSidebar
 ---@field position "left" | "right"
@@ -35,6 +41,9 @@
 ---@field provider sidecar.ListProvider?
 ---    Where lists are shown: the sidebar, the built-in quickfix window, folke/trouble.nvim, or the
 ---    folke/snacks.nvim picker.
+---@field stage_reviewed boolean?
+---    Mark a file reviewed by staging it: checking a file runs `git add`, unchecking it unstages it,
+---    and a file is checked when all its changes are staged.
 ---@field sidebar sidecar.ConfigurationChecklistSidebar?
 ---    Settings for the sidebar, used when `provider` is `"sidebar"`.
 ---@field snacks table?
@@ -143,12 +152,19 @@
 
 ---@alias sidecar.FileStatus "modified" | "added" | "deleted" | "renamed" | "untracked"
 
+---@alias sidecar.StageState
+---| "staged" # Every change is in the index.
+---| "partly_staged" # Some changes are in the index and others only in the working tree, e.g. `MM`.
+---| "unstaged" # No change is in the index, or the file is untracked.
+
 ---@class sidecar.ChangedFile
 ---    One file reported by `git status`.
 ---@field path string
 ---    The path relative to the repository root.
 ---@field status sidecar.FileStatus
 ---    What happened to the file.
+---@field stage sidecar.StageState
+---    How much of the file's changes are staged.
 ---@field old_path string?
 ---    The previous path of a renamed file.
 

@@ -25,6 +25,38 @@ local function _get_lines()
     return vim.api.nvim_buf_get_lines(vim.fn.bufnr(sidebar.BUFFER_NAME), 0, -1, false)
 end
 
+--- Get the highlight group of the file status on the sidebar line that contains `text`.
+---
+---@param text string Plain text on the line.
+---@param status string The status letters, e.g. `"M "`.
+---@return string? # The highlight group, or nil when the status is not highlighted.
+local function _get_status_highlight(text, status)
+    local bufnr = vim.fn.bufnr(sidebar.BUFFER_NAME)
+
+    for line, content in ipairs(_get_lines()) do
+        if content:find(text, 1, true) then
+            local column = assert(content:find(status, 1, true), "The line has no status: " .. content) - 1
+            local marks = vim.api.nvim_buf_get_extmarks(
+                bufnr,
+                sidebar.NAMESPACE,
+                { line - 1, column },
+                { line - 1, column },
+                { details = true, overlap = true }
+            )
+
+            for _, mark in ipairs(marks) do
+                if mark[3] <= column and mark[4].end_col > column then
+                    return mark[4].hl_group
+                end
+            end
+
+            return nil
+        end
+    end
+
+    error(string.format('No sidebar line contains "%s".', text))
+end
+
 --- Move into the sidebar and put the cursor on the line that contains `text`.
 ---
 ---@param text string Plain text on the line.
@@ -106,6 +138,14 @@ describe("sidebar", function()
         assert.equal(40, vim.api.nvim_win_get_width(window))
         assert.is_true(vim.fn.win_screenpos(window)[2] > vim.fn.win_screenpos(previous)[2])
         assert.same({}, messages)
+    end)
+
+    it("puts the sidebar cursor on the file that the review opened", function()
+        require("sidecar").review()
+
+        assert.equal("sidecar://HEAD/gone.lua", _current_file(root))
+        local line = vim.api.nvim_win_get_cursor((assert(_get_window())))[1]
+        assert.equal("— D  gone.lua", _get_lines()[line])
     end)
 
     it("opens on the left when configured", function()
@@ -214,6 +254,29 @@ describe("sidebar", function()
 
         assert.equal("▼ lua/sidecar", _get_lines()[2])
         assert.equal(3, vim.api.nvim_win_get_cursor((assert(_get_window())))[1])
+    end)
+
+    it("colors the status of staged, partly staged, and unstaged files differently", function()
+        require("sidecar").review()
+
+        assert.equal("SidecarSidebarUnstaged", _get_status_highlight("one.lua", "M "))
+        assert.equal("SidecarSidebarUnstaged", _get_status_highlight("new.lua", "??"))
+        assert.equal("SidecarSidebarUnstaged", _get_status_highlight("gone.lua", "D "))
+        assert.equal("SidecarSidebarStaged", _get_status_highlight("renamed.lua", "R "))
+
+        repo.git(root, { "add", "-A" })
+        _go_to("one.lua")
+        _press("R")
+
+        assert.equal("SidecarSidebarStaged", _get_status_highlight("one.lua", "M "))
+        assert.equal("SidecarSidebarStaged", _get_status_highlight("new.lua", "A "))
+        assert.equal("SidecarSidebarStaged", _get_status_highlight("gone.lua", "D "))
+
+        repo.write(root, "lua/sidecar/one.lua", { "ONE", "two" })
+        _press("R")
+
+        assert.equal("SidecarSidebarPartlyStaged", _get_status_highlight("one.lua", "M "))
+        assert.equal("SidecarSidebarStaged", _get_status_highlight("new.lua", "A "))
     end)
 
     it("shows files changed after it opened when it is reloaded", function()

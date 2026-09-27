@@ -44,18 +44,16 @@ describe("review session", function()
         )
     end)
 
-    it("opens the first file with its diff shown", function()
+    it("opens and focuses the first file with its diff shown", function()
         vim.cmd("Sidecar review")
 
-        vim.cmd("Sidecar next")
-
         assert.equal("a.lua", _current_file(root))
+        assert.equal("", vim.bo.buftype)
         assert.is_true(diff.is_enabled(vim.api.nvim_get_current_buf()))
     end)
 
     it("marks the current file reviewed and moves to the next unreviewed file", function()
         require("sidecar").review()
-        require("sidecar").next()
 
         vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarNext)"), "x", false)
 
@@ -71,7 +69,6 @@ describe("review session", function()
     it("says when every file is reviewed", function()
         require("sidecar").review()
         require("sidecar").next()
-        require("sidecar").next()
 
         require("sidecar").next()
 
@@ -83,7 +80,6 @@ describe("review session", function()
 
     it("wraps around to unreviewed files earlier in the list", function()
         require("sidecar").review()
-        vim.cmd.wincmd("p")
         vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
 
         require("sidecar").next()
@@ -99,7 +95,6 @@ describe("review session", function()
 
     it("goes to the previous file, reviewed or not", function()
         require("sidecar").review()
-        require("sidecar").next()
         require("sidecar").next()
 
         vim.cmd("Sidecar prev")
@@ -158,12 +153,11 @@ describe("review session", function()
         it("counts the reviewed files while a review runs", function()
             require("sidecar").review()
 
-            assert.same({ reviewed = 0, total = 2 }, require("sidecar").status())
+            assert.same({ reviewed = 0, total = 2, current = false }, require("sidecar").status())
         end)
 
         it("reports the reviewed mark of the current file or of a given buffer", function()
             require("sidecar").review()
-            require("sidecar").next()
             local first = vim.api.nvim_get_current_buf()
 
             assert.same({ reviewed = 0, total = 2, current = false }, require("sidecar").status())

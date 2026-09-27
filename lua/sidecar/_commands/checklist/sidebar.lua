@@ -6,13 +6,21 @@ local sidebar = require("sidecar._core.sidebar")
 local M = {}
 
 --- The status letters of each file status, as `git status --short` and lazygit show them.
----@type table<sidecar.FileStatus, sidecar.Chunk>
+---@type table<sidecar.FileStatus, string>
 local _STATUS = {
-    modified = { "M ", "SidecarSidebarChanged" },
-    added = { "A ", "SidecarSidebarAdded" },
-    deleted = { "D ", "SidecarSidebarRemoved" },
-    renamed = { "R ", "SidecarSidebarChanged" },
-    untracked = { "??", "SidecarSidebarAdded" },
+    modified = "M ",
+    added = "A ",
+    deleted = "D ",
+    renamed = "R ",
+    untracked = "??",
+}
+
+--- The highlight group of the status letters for each stage state, as lazygit colors them.
+---@type table<sidecar.StageState, string>
+local _STAGE_HIGHLIGHTS = {
+    staged = "SidecarSidebarStaged",
+    partly_staged = "SidecarSidebarPartlyStaged",
+    unstaged = "SidecarSidebarUnstaged",
 }
 
 --- Find the index of a file in the checklist.
@@ -53,7 +61,7 @@ M.VIEW = {
     format_file = function(entry, name)
         local chunks = {
             entry.reviewed and { "✓ ", "SidecarChecklistReviewed" } or { "— ", "SidecarChecklistPending" },
-            _STATUS[entry.status] or { "  " },
+            { _STATUS[entry.status] or "  ", _STAGE_HIGHLIGHTS[entry.stage] },
             { " " },
         }
 

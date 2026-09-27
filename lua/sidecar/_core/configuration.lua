@@ -6,6 +6,7 @@ local M = {}
 M.DEFAULTS = {
     checklist = {
         provider = "sidebar",
+        stage_reviewed = false,
         sidebar = {
             position = "right",
             width = 40,

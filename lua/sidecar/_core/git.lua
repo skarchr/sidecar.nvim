@@ -204,6 +204,25 @@ local function _get_status(code)
     return "modified"
 end
 
+--- Find how much of a file's changes are in the index.
+---
+---@param code string The two status letters, e.g. `"M "`, `"MM"`, or `"??"`.
+---@return sidecar.StageState # `"staged"` when only the index column has a change, `"partly_staged"`
+---    when both columns do, and `"unstaged"` otherwise.
+local function _get_stage(code)
+    local index, worktree = code:sub(1, 1), code:sub(2, 2)
+
+    if index == " " or index == "?" then
+        return "unstaged"
+    end
+
+    if worktree == " " then
+        return "staged"
+    end
+
+    return "partly_staged"
+end
+
 --- Parse the output of `git status --porcelain=v1 -z`.
 ---
 ---@param output string The raw output.
@@ -217,11 +236,11 @@ function M.parse_status(output)
         local field = fields[index]
 
         if field ~= "" then
-            local status = _get_status(field:sub(1, 2))
+            local code = field:sub(1, 2)
             ---@type sidecar.ChangedFile
-            local file = { path = field:sub(4), status = status }
+            local file = { path = field:sub(4), status = _get_status(code), stage = _get_stage(code) }
 
-            if field:sub(1, 2):find("[RC]") then
+            if code:find("[RC]") then
                 -- Renames and copies are followed by the old path.
                 index = index + 1
                 file.old_path = fields[index]
@@ -238,17 +257,44 @@ end
 
 --- List every changed, added, deleted, and untracked file compared to HEAD.
 ---
+--- Does not write the index, so it does not wake up watchers of the index file.
+---
 ---@param root string The repository root.
 ---@return sidecar.ChangedFile[]? # The changed files.
 ---@return string? # The error message.
 function M.status(root)
-    local output, message = _output({ "status", "--porcelain=v1", "-z", "--untracked-files=all" }, root)
+    local output, message =
+        _output({ "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all" }, root)
 
     if not output then
         return nil, message
     end
 
     return M.parse_status(output), nil
+end
+
+--- Stage every change of files, including deletions.
+---
+---@param root string The repository root.
+---@param paths string[] Paths relative to `root`. Each must exist in the working tree or the index.
+---@return string? # The error message.
+function M.stage(root, paths)
+    local _, message = _output(vim.list_extend({ "add", "--all", "--" }, paths), root)
+
+    return message
+end
+
+--- Remove files from the index, keeping their changes in the working tree.
+---
+--- Works in a repository without commits too.
+---
+---@param root string The repository root.
+---@param paths string[] Paths relative to `root`.
+---@return string? # The error message.
+function M.unstage(root, paths)
+    local _, message = _output(vim.list_extend({ "reset", "--quiet", "--" }, paths), root)
+
+    return message
 end
 
 return M
