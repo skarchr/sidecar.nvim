@@ -3,7 +3,7 @@
 local M = {}
 
 local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
-local _SIDEBAR_KEYS = { "open", "collapse", "toggle_reviewed", "refresh", "close" }
+local _SIDEBAR_KEYS = { "down", "up", "open", "collapse", "toggle_reviewed", "refresh", "close" }
 
 --- Check that `value` is a whole number of at least `minimum`.
 ---

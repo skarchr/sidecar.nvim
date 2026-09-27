@@ -152,10 +152,10 @@ describe("health", function()
     end)
 
     it("reports unknown sidebar keys and keys that are not strings", function()
-        assert.same(
-            { 'checklist.sidebar.keys: expected one of open, collapse, toggle_reviewed, refresh, close, got "fold".' },
-            get_issues({ checklist = { sidebar = { keys = { fold = "z" } } } })
-        )
+        assert.same({
+            "checklist.sidebar.keys: expected one of down, up, open, collapse, toggle_reviewed, refresh, close, "
+                .. 'got "fold".',
+        }, get_issues({ checklist = { sidebar = { keys = { fold = "z" } } } }))
         assert.same(
             { "checklist.sidebar.keys.open: expected a key, a list of keys, or false, got true." },
             get_issues({ checklist = { sidebar = { keys = { open = true } } } })

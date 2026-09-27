@@ -69,6 +69,10 @@
 ---    The keys of the sidebar window: a key, a list of keys, or `false` to remove the action.
 
 ---@class sidecar.ConfigurationChecklistSidebarKeys
+---@field down (string | string[] | false)?
+---    Move down, or to the first line from the last one.
+---@field up (string | string[] | false)?
+---    Move up, or to the last line from the first one.
 ---@field open (string | string[] | false)?
 ---    Open the file or comment under the cursor, or fold the directory.
 ---@field collapse (string | string[] | false)?

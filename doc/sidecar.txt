@@ -87,6 +87,8 @@ Every option with its default:
                 mark_position = "right",
                 pending_mark = "dash",
                 keys = {
+                    down = { "j", "<Down>" },
+                    up = { "k", "<Up>" },
                     open = { "<CR>", "l", "<Right>" },
                     collapse = { "h", "<Left>" },
                     toggle_reviewed = "<Space>",
@@ -182,6 +184,10 @@ checklist.sidebar ~
               a list of keys, or `false` to remove it. The defaults move
               around like the folke/snacks.nvim explorer: `j`/`k` (or the
               arrow keys) go down and up, `l` opens, and `h` folds.
+              `down`             Move the cursor down. On the last line,
+                                 go to the root line. Takes a count.
+              `up`               Move the cursor up. On the root line, go
+                                 to the last line. Takes a count.
               `open`             Open the file or comment under the cursor
                                  in the previous window, or fold or unfold
                                  the directory under the cursor.
@@ -223,8 +229,8 @@ checklist.sidebar ~
     sums up the changed files in `SidecarChecklistStatus`, e.g.
     `3 modified, 1 added, 1 deleted`: renamed files count as modified and
     untracked files as added. Below it, the repository folder is the root
-    of the tree. One space keeps the text off the left, top, and right
-    edges of the window.
+    of the tree. One space keeps the text off the left and right edges of
+    the window.
 
     The comment list shows the commented files the same way, each followed by
     its comments as `L{line} {first line of text}`.
@@ -238,6 +244,21 @@ checklist.sidebar ~
     you are editing, and it reloads when you write a file or Neovim gains
     focus. During a review it also reloads when the git index changes, e.g.
     when you stage a hunk.
+
+    The sidebar buffer has the filetype `sidecar`. To keep the tabs of
+    akinsho/bufferline.nvim from drawing over the sidebar, add it to the
+    bufferline offsets, as LazyVim does for the folke/snacks.nvim explorer:
+>lua
+    {
+        "akinsho/bufferline.nvim",
+        optional = true,
+        opts = function(_, opts)
+            opts.options = opts.options or {}
+            opts.options.offsets = opts.options.offsets or {}
+            table.insert(opts.options.offsets, { filetype = "sidecar" })
+        end,
+    }
+<
 
                                              *sidecar-config-checklist.snacks*
 checklist.snacks ~

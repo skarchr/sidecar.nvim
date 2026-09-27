@@ -10,7 +10,7 @@ local M = {}
 M.NAMESPACE = vim.api.nvim_create_namespace("sidecar_sidebar")
 M.BUFFER_NAME = "sidecar://sidebar"
 
---- The space kept between the text and the left, top, and right edges of the sidebar.
+--- The space kept between the text and the left and right edges of the sidebar.
 M.PADDING = " "
 
 --- The icon of an open directory, as the folke/snacks.nvim explorer draws it.
@@ -65,6 +65,9 @@ local _COLLAPSED = {}
 
 ---@type table<integer, sidecar._SidebarLine> Line number to what it shows. The title and root lines have none.
 local _LINES = {}
+
+---@type integer? The first line the cursor can reach: the root line, or else the first entry.
+local _FIRST_LINE = nil
 
 --- Get the collapsed directories of a view.
 ---
@@ -186,9 +189,11 @@ local function _render()
     local title, items, root, summary = view.build()
     local collapsed = _get_collapsed(view.name)
     local highlights = {}
-    -- The first line is blank, to keep the title off the top edge.
-    local lines = { "" }
+    local lines = {}
     table.insert(lines, _append(M.PADDING, title, #lines, highlights))
+
+    ---@type integer? The line of the repository folder.
+    local root_line = nil
 
     -- The repository folder is the root of the tree, like the working directory in the snacks explorer.
     -- The summary, or a blank line, keeps the title apart from the tree.
@@ -200,6 +205,7 @@ local function _render()
         local chunks = icon and { { M.OPEN_DIRECTORY_ICON, icon[2] } } or {}
         table.insert(chunks, { name, "SidecarSidebarDirectory" })
         table.insert(lines, _append(M.PADDING, chunks, #lines, highlights))
+        root_line = #lines
     end
 
     ---@type table<integer, sidecar.Chunk[]> 0-based row to the chunks drawn at the right edge.
@@ -286,6 +292,7 @@ local function _render()
     end
 
     _LINES = entries
+    _FIRST_LINE = root_line or _find_first_entry_line()
 
     vim.bo[bufnr].modifiable = true
     vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
@@ -310,8 +317,24 @@ local function _render()
 
     for window, cursor in pairs(cursors) do
         local line = cursor.key and _find_line(cursor.key) or math.min(cursor.line, #lines)
-        vim.api.nvim_win_set_cursor(window, { line, 0 })
+        vim.api.nvim_win_set_cursor(window, { math.max(line, _FIRST_LINE or 1), 0 })
     end
+end
+
+--- Move the cursor of the current window down `count` lines, wrapping between the first and the last line.
+---
+--- The title and summary lines are skipped: the cursor stays between the root line and the last line.
+---
+---@param count integer The number of lines to move. Negative moves up.
+local function _move_cursor(count)
+    if not _FIRST_LINE then
+        return
+    end
+
+    local last = vim.api.nvim_buf_line_count(0)
+    local size = last - _FIRST_LINE + 1
+    local line = vim.api.nvim_win_get_cursor(0)[1]
+    vim.api.nvim_win_set_cursor(0, { _FIRST_LINE + (line - _FIRST_LINE + count) % size, 0 })
 end
 
 --- Get the entry on the cursor line, when the current window is the sidebar.
@@ -389,6 +412,18 @@ end
 --- The actions the sidebar keys run. The names match `checklist.sidebar.keys`.
 ---@type table<string, { desc: string, callback: fun(): nil }>
 local _ACTIONS = {
+    down = {
+        desc = "Move down, or to the first line from the last one.",
+        callback = function()
+            _move_cursor(vim.v.count1)
+        end,
+    },
+    up = {
+        desc = "Move up, or to the last line from the first one.",
+        callback = function()
+            _move_cursor(-vim.v.count1)
+        end,
+    },
     open = {
         desc = "Open the file under the cursor, or fold the directory.",
         callback = function()
@@ -489,6 +524,18 @@ local function _get_buffer()
             end
         end
     end
+
+    vim.api.nvim_create_autocmd("CursorMoved", {
+        buffer = bufnr,
+        desc = "Sidecar: Keep the sidebar cursor off the title lines.",
+        callback = function()
+            local line = vim.api.nvim_win_get_cursor(0)[1]
+
+            if _FIRST_LINE and line < _FIRST_LINE then
+                vim.api.nvim_win_set_cursor(0, { _FIRST_LINE, 0 })
+            end
+        end,
+    })
 
     -- Neovim keeps a window that shows a wiped buffer when it is the last one. Don't leave it stuck.
     vim.api.nvim_create_autocmd("BufWipeout", {
