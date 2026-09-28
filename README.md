@@ -137,6 +137,22 @@ Please address these review comments:
    Missing nil check.
 ```
 
+### Agent skill
+
+The repository includes an [agent skill](https://agentskills.io) in `agents/skills/sidecar-comments/` that teaches a
+coding agent to leave its review as sidecar comments, e.g. "Review this branch and leave sidecar comments for me to
+read". The agent writes `<git-dir>/sidecar/comments.json` itself (it never starts Neovim), and you read the comments
+with `:Sidecar comments` or by opening the files. It only writes when there are no comments and no summary yet, and
+otherwise asks you to clear them first.
+
+To install it, link the copy your plugin manager already keeps up to date, e.g. with lazy.nvim for Claude Code (use
+`~/.agents/skills/` for Codex and OpenCode):
+
+```sh
+mkdir -p ~/.claude/skills
+ln -s ~/.local/share/nvim/lazy/sidecar.nvim/agents/skills/sidecar-comments ~/.claude/skills/sidecar-comments
+```
+
 ### Statusline
 
 `require("sidecar").status()` returns `{ reviewed, total, current, base }` while a review is running and `nil` otherwise, so
@@ -185,6 +201,7 @@ lua/sidecar/_core/              -- private helpers (configuration, git, storage,
 lua/sidecar/_commands/{name}/   -- checklist, diff, comment, export, review
 spec/                           -- busted unit tests (spec/helpers/repo.lua makes temp git repos)
 doc/sidecar.txt                 -- :help sidecar
+agents/skills/sidecar-comments/ -- agent skill that writes review comments
 ```
 
 ## Credits

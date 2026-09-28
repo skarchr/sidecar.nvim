@@ -18,6 +18,7 @@ lua/sidecar/_core/              -- Private helpers (configuration, shared utilit
 lua/sidecar/_commands/{name}/   -- One folder per subcommand. Implementation lives here.
 spec/                           -- busted unit tests. spec/minimal_init.lua is the test bootstrap.
 doc/sidecar.txt                 -- Vim help (:help sidecar).
+agents/skills/sidecar-comments/ -- Agent skill for users' agents: write review comments to comments.json.
 ```
 
 Modules whose names start with `_` are private. Users must only rely on `require("sidecar")`.
@@ -91,6 +92,15 @@ To add a subcommand `foo`:
 - Treat any change to the public API, commands, mappings, or configuration keys as a
   potential breaking change. Follow [Semantic Versioning](https://semver.org/) and note it in
   the changelog when one exists.
+
+## Agent skill
+
+- `agents/skills/sidecar-comments/SKILL.md` is for users' agents, not for working on this repository. It tells
+  them to write `<git-dir>/sidecar/comments.json` directly, so that file's format is a public contract.
+- Any change to the format of `comments.json` must update SKILL.md (its schema and its ```json example) and keep
+  `spec/sidecar/skill_spec.lua` passing. Treat it as a potentially breaking change.
+- Keep the skill valid under the [Agent Skills specification](https://agentskills.io/specification): `name` matches
+  the directory, `description` says what it does and when to use it, and SKILL.md stays under 500 lines.
 
 ## Lua style
 

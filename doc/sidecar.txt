@@ -10,7 +10,8 @@ CONTENTS                                                    *sidecar-contents*
   5. Mappings ........................................... |sidecar-mappings|
   6. Lua API ............................................ |sidecar-api|
   7. Highlights ......................................... |sidecar-highlights|
-  8. Storage ............................................ |sidecar-storage|
+  8. Agent skill ........................................ |sidecar-agent-skill|
+  9. Storage ............................................ |sidecar-storage|
 
 ==============================================================================
 INTRODUCTION                                            *sidecar-introduction*
@@ -782,6 +783,27 @@ SidecarCommitMain       The mark and hash of a commit in the main branch.
                         Links to `Added`.
 
 ==============================================================================
+AGENT SKILL                                              *sidecar-agent-skill*
+
+The repository includes an agent skill (https://agentskills.io) in
+`agents/skills/sidecar-comments/` that teaches a coding agent to leave its
+code review as sidecar comments, e.g. when you ask it to "review this branch
+and leave sidecar comments for me to read". The agent writes
+`<git-dir>/sidecar/comments.json` itself and never starts Neovim. Read the
+comments with |:Sidecar-comments| or by opening the files; run `:e` in a
+buffer that was already open. The agent only writes when there are no
+comments and no summary yet, and otherwise asks you to run
+|:Sidecar-comments-clear| first.
+
+To install it, link the copy your plugin manager keeps up to date, e.g. with
+lazy.nvim for Claude Code (use `~/.agents/skills/` for Codex and OpenCode): >sh
+    mkdir -p ~/.claude/skills
+    ln -s ~/.local/share/nvim/lazy/sidecar.nvim/agents/skills/sidecar-comments \
+        ~/.claude/skills/sidecar-comments
+<
+`SKILL.md` in that directory describes the format of `comments.json`.
+
+==============================================================================
 STORAGE                                                      *sidecar-storage*
 
 sidecar keeps its data in the repository's git directory, so it never shows
@@ -793,7 +815,9 @@ up in `git status` or in the checklist:
     `<git-dir>/sidecar/reviewed-{hash}.json`
                                       The same for a review against the base
                                       commit {hash}.
-    `<git-dir>/sidecar/comments.json`   Every comment.
+    `<git-dir>/sidecar/comments.json`   Every comment and the summary. Agents
+                                      write it with the
+                                      |sidecar-agent-skill|.
     `<git-dir>/sidecar/review.md`       The last export.
 
 Comment positions are saved whenever you write a buffer that has comments.
