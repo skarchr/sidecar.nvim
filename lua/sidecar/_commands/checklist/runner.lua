@@ -611,6 +611,7 @@ end
 --- Build the checklist for the repository of the current directory, open its first file, and show it.
 ---
 --- The first file keeps the focus, except with the snacks picker, which needs it for typing.
+--- Nothing is shown when no file changed.
 ---
 ---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
 function M.open()
@@ -618,13 +619,11 @@ function M.open()
 
     local entries = M.refresh(1)
 
-    if not entries then
-        return nil
+    if not entries or vim.tbl_isempty(entries) then
+        return entries
     end
 
-    if not vim.tbl_isempty(entries) then
-        M.jump(1)
-    end
+    M.jump(1)
 
     local window = vim.api.nvim_get_current_win()
     list.open(assert(_LIST_ID), _get_list_options())

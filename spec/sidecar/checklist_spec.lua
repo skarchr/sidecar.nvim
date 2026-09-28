@@ -81,6 +81,14 @@ describe("checklist", function()
         )
     end)
 
+    it("does not show the checklist when nothing changed", function()
+        require("sidecar").review()
+
+        for _, window in ipairs(vim.api.nvim_list_wins()) do
+            assert.are_not.equal("quickfix", vim.bo[vim.api.nvim_win_get_buf(window)].buftype)
+        end
+    end)
+
     it("toggles the reviewed mark of the current file and saves it", function()
         repo.write(root, "modified.lua", { "one", "TWO" })
         require("sidecar").review()
