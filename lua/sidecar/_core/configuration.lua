@@ -7,6 +7,7 @@ M.DEFAULTS = {
     checklist = {
         provider = "sidebar",
         stage_reviewed = false,
+        rename_threshold = 50,
         sidebar = {
             position = "right",
             width = 40,

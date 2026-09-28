@@ -67,6 +67,14 @@ clearing the mark unstages it, and a file whose changes are all staged (e.g. hun
 vim.g.sidecar_configuration = { checklist = { stage_reviewed = true } }
 ```
 
+Git counts a moved file as renamed when at least half of it is unchanged. To find renames with more changes in a
+repository, lower the threshold in its git config, or set `checklist.rename_threshold` for every repository (see
+`:help sidecar-config-checklist.rename_threshold`):
+
+```sh
+git config sidecar.renameThreshold 30
+```
+
 To review a whole branch, e.g. a rebased feature branch against `main` with a clean working tree, run
 `:Sidecar review main` (or any hash, tag, or branch). The checklist and the inline diffs then compare with that commit:
 every change since it, committed or not. Marking a file reviewed never stages it, and each base commit keeps its own

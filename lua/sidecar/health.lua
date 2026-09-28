@@ -56,6 +56,12 @@ function M.get_issues(data)
         add("checklist.stage_reviewed", data.checklist.stage_reviewed, "a boolean")
     end
 
+    local threshold = data.checklist.rename_threshold
+
+    if not (_is_integer_at_least(threshold, 1) and threshold <= 100) then
+        add("checklist.rename_threshold", threshold, "an integer from 1 to 100")
+    end
+
     local sidebar = data.checklist.sidebar
 
     if type(sidebar) ~= "table" then

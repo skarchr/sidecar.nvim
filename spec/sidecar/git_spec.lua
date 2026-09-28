@@ -108,6 +108,19 @@ describe("git.parse_name_status", function()
         }, git.parse_name_status(output))
     end)
 
+    it("reads renamed and copied files with their old path", function()
+        local output = table.concat(
+            { "R100", "old name.lua", "new name.lua", "C075", "source.lua", "copy.lua", "M", "after.lua", "" },
+            "\0"
+        )
+
+        assert.same({
+            { path = "new name.lua", status = "renamed", stage = "unstaged", old_path = "old name.lua" },
+            { path = "copy.lua", status = "added", stage = "unstaged", old_path = "source.lua" },
+            { path = "after.lua", status = "modified", stage = "unstaged" },
+        }, git.parse_name_status(output))
+    end)
+
     it("returns nothing when nothing changed", function()
         assert.same({}, git.parse_name_status(""))
     end)
@@ -148,7 +161,7 @@ describe("git with a base commit", function()
         repo.write(root, "kept.lua", { "edited" })
         repo.write(root, "untracked.lua", { "new" })
 
-        local files = assert(git.changed_files(root, base))
+        local files = assert(git.changed_files(root, base, 50))
         table.sort(files, function(left, right)
             return left.path < right.path
         end)
@@ -160,6 +173,16 @@ describe("git with a base commit", function()
             { path = "kept.lua", status = "modified", stage = "unstaged" },
             { path = "untracked.lua", status = "untracked", stage = "unstaged" },
         }, files)
+    end)
+
+    it("lists a moved file once, as renamed from its old path", function()
+        repo.git(root, { "mv", "kept.lua", "moved.lua" })
+        repo.git(root, { "commit", "-q", "-m", "move" })
+
+        assert.same(
+            { { path = "moved.lua", status = "renamed", stage = "unstaged", old_path = "kept.lua" } },
+            git.changed_files(root, base, 50)
+        )
     end)
 
     it("reads a file as it is in the base", function()
@@ -175,8 +198,88 @@ describe("git with a base commit", function()
         repo.write(root, "changed.lua", { "b" })
         repo.git(root, { "commit", "-q", "-am", "work" })
 
-        assert.same({ ["changed.lua"] = { line = 1, hunks = 1 } }, git.changes(root, base))
-        assert.same({}, git.changes(root, "HEAD"))
+        assert.same({ ["changed.lua"] = { line = 1, hunks = 1 } }, git.changes(root, base, 50))
+        assert.same({}, git.changes(root, "HEAD", 50))
+    end)
+
+    it("compares a moved and changed file with its old path", function()
+        repo.write(root, "long.lua", { "1", "2", "3", "4", "5" })
+        repo.git(root, { "add", "long.lua" })
+        repo.git(root, { "commit", "-q", "-m", "long" })
+        local before = vim.trim(repo.git(root, { "rev-parse", "HEAD" }))
+        repo.git(root, { "mv", "long.lua", "moved.lua" })
+        repo.write(root, "moved.lua", { "1", "2", "three", "4", "5" })
+        repo.git(root, { "commit", "-q", "-am", "move" })
+
+        assert.same({ ["moved.lua"] = { line = 3, hunks = 1 } }, git.changes(root, before, 50))
+        assert.same({ "1", "2", "3", "4", "5" }, git.show_old_version(root, before, "moved.lua", 50))
+    end)
+
+    it("finds no changes in a file that was only moved", function()
+        repo.git(root, { "mv", "kept.lua", "moved.lua" })
+
+        assert.same({}, git.changes(root, "HEAD", 50))
+        assert.same({ "kept" }, git.show_old_version(root, "HEAD", "moved.lua", 50))
+    end)
+
+    it("finds a rename only when the file is as similar as the threshold asks", function()
+        repo.write(root, "long.lua", { "1", "2", "3", "4", "5" })
+        repo.git(root, { "add", "long.lua" })
+        repo.git(root, { "commit", "-q", "-m", "long" })
+        local before = vim.trim(repo.git(root, { "rev-parse", "HEAD" }))
+        repo.git(root, { "mv", "long.lua", "moved.lua" })
+        repo.write(root, "moved.lua", { "1", "2", "x", "y", "z" })
+        repo.git(root, { "commit", "-q", "-am", "move" })
+
+        assert.same({
+            { path = "long.lua", status = "deleted", stage = "unstaged" },
+            { path = "moved.lua", status = "added", stage = "unstaged" },
+        }, git.changed_files(root, before, 50))
+        assert.same({ nil, nil }, { git.show_old_version(root, before, "moved.lua", 50) })
+
+        assert.same(
+            { { path = "moved.lua", status = "renamed", stage = "unstaged", old_path = "long.lua" } },
+            git.changed_files(root, before, 30)
+        )
+        assert.same({ ["moved.lua"] = { line = 3, hunks = 1 } }, git.changes(root, before, 30))
+        assert.same({ "1", "2", "3", "4", "5" }, git.show_old_version(root, before, "moved.lua", 30))
+    end)
+
+    it("uses the rename threshold from the git config of the repository, else the fallback", function()
+        assert.same({ 50, nil }, { git.rename_threshold(root, 50) })
+
+        repo.git(root, { "config", "sidecar.renameThreshold", "30" })
+
+        assert.same({ 30, nil }, { git.rename_threshold(root, 50) })
+    end)
+
+    it("reports a rename threshold that is not an integer from 1 to 100, naming where it is set", function()
+        assert.same(
+            { nil, "checklist.rename_threshold: expected an integer from 1 to 100, got 0." },
+            { git.rename_threshold(root, 0) }
+        )
+
+        repo.git(root, { "config", "sidecar.renameThreshold", "30%" })
+
+        assert.same(
+            { nil, 'git config sidecar.renameThreshold: expected an integer from 1 to 100, got "30%".' },
+            { git.rename_threshold(root, 50) }
+        )
+    end)
+
+    it("reads the old version of a file that was not moved, and nothing for a new file", function()
+        repo.write(root, "changed.lua", { "b" })
+        repo.write(root, "new.lua", { "new" })
+        repo.git(root, { "add", "new.lua" })
+
+        assert.same({ "a" }, git.show_old_version(root, "HEAD", "changed.lua", 50))
+        assert.same({ nil, nil }, { git.show_old_version(root, "HEAD", "new.lua", 50) })
+    end)
+
+    it("reads nothing before the first commit", function()
+        repo.git(root, { "update-ref", "-d", "HEAD" })
+
+        assert.same({ nil, nil }, { git.show_old_version(root, "HEAD", "kept.lua", 50) })
     end)
 end)
 

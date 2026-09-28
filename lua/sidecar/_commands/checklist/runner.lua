@@ -163,12 +163,18 @@ end
 ---@return sidecar.ChecklistEntry[]? # The checklist.
 ---@return string? # The error message.
 function M.build(root, base)
-    local files, message
+    local threshold, message = git.rename_threshold(root, configuration.DATA.checklist.rename_threshold)
+
+    if not threshold then
+        return nil, message
+    end
+
+    local files
 
     if base then
-        files, message = git.changed_files(root, base)
+        files, message = git.changed_files(root, base, threshold)
     else
-        files, message = git.status(root)
+        files, message = git.status(root, threshold)
     end
 
     if not files then
@@ -220,7 +226,7 @@ function M.build(root, base)
     end
 
     local changes
-    changes, message = git.changes(root, base or "HEAD")
+    changes, message = git.changes(root, base or "HEAD", threshold)
 
     if not changes then
         return nil, message
@@ -231,7 +237,7 @@ function M.build(root, base)
 
     if staging then
         local index_changes
-        index_changes, message = git.changes(root, "index")
+        index_changes, message = git.changes(root, "index", threshold)
 
         if not index_changes then
             return nil, message
@@ -244,7 +250,8 @@ function M.build(root, base)
         local change = changes[entry.path]
         entry.hash = hashes[entry.path] or entry.hash
         entry.line = entry.status ~= "deleted" and change and change.line or 1
-        -- Untracked, binary, and deleted files, and files in a repository without commits, are one change.
+        -- Untracked, binary, deleted, and only renamed files, and files in a repository without commits,
+        -- are one change.
         entry.hunks = change and change.hunks or 1
 
         if staging then
@@ -579,7 +586,12 @@ local function _preview_snacks_item(ctx)
         return result
     end
 
-    local old_lines, message = git.show_file(_ROOT, _BASE or "HEAD", path)
+    local threshold, message = git.rename_threshold(_ROOT, configuration.DATA.checklist.rename_threshold)
+    local old_lines
+
+    if threshold then
+        old_lines, message = git.show_old_version(_ROOT, _BASE or "HEAD", path, threshold)
+    end
 
     if message then
         _error(message)

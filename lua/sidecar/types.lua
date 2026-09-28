@@ -31,6 +31,7 @@
 ---@class sidecar.ResolvedConfigurationChecklist
 ---@field provider sidecar.ListProvider
 ---@field stage_reviewed boolean
+---@field rename_threshold integer
 ---@field sidebar sidecar.ResolvedConfigurationSidebar
 ---@field snacks table
 
@@ -64,6 +65,9 @@
 ---@field stage_reviewed boolean?
 ---    Mark a file reviewed by staging it: checking a file runs `git add`, unchecking it unstages it,
 ---    and a file is checked when all its changes are staged.
+---@field rename_threshold integer?
+---    How similar, in percent, a file must be to a deleted file to count as renamed from it. A repository
+---    overrides it with `git config sidecar.renameThreshold`.
 ---@field sidebar sidecar.ConfigurationChecklistSidebar?
 ---    Settings for the sidebar, used when `provider` is `"sidebar"`.
 ---@field snacks table?
@@ -226,7 +230,7 @@
 ---    True when the file was marked reviewed and has not changed since.
 ---@field hunks integer
 ---    How many hunks the file has, cut the same way as the inline diff. 1 for untracked, deleted,
----    and binary files.
+---    binary, and only renamed files.
 ---@field reviewed_hunks integer
 ---    How many of the hunks are reviewed. With `checklist.stage_reviewed`, the hunks that are staged.
 ---    Otherwise all or none, following `reviewed`.

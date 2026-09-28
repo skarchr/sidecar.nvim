@@ -189,7 +189,7 @@ describe("sidebar", function()
             " ├╴▼ src",
             " │ └╴? new.lua",
             " ├╴D gone.lua",
-            " └╴R renamed.lua ← old.lua",
+            " └╴R renamed.lua",
         }, _get_lines())
         assert.same({ [5] = " — ", [7] = " — ", [8] = " — ", [9] = " — " }, _get_right_text())
 
@@ -207,8 +207,9 @@ describe("sidebar", function()
 
         require("sidecar").review(base)
 
-        assert.equal(string.format(" Sidecar review vs %s  ✓ 0/5", base:sub(1, 7)), _get_lines()[1])
+        assert.equal(string.format(" Sidecar review vs %s  ✓ 0/4", base:sub(1, 7)), _get_lines()[1])
         assert.equal("SidecarSidebarModified", _get_status_highlight("one.lua", "M "))
+        assert.equal("SidecarSidebarModified", _get_status_highlight("renamed.lua", "R "))
         assert.equal("SidecarSidebarAdded", _get_status_highlight("new.lua", "A "))
         assert.equal("SidecarSidebarDeleted", _get_status_highlight("gone.lua", "D "))
     end)
@@ -476,7 +477,7 @@ describe("sidebar", function()
 
         _press("k")
 
-        assert.equal(" └╴R renamed.lua ← old.lua", _get_lines()[vim.api.nvim_win_get_cursor(0)[1]])
+        assert.equal(" └╴R renamed.lua", _get_lines()[vim.api.nvim_win_get_cursor(0)[1]])
 
         _press("j")
 

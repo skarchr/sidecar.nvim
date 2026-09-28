@@ -108,6 +108,16 @@ describe("inline diff", function()
         assert.same({ { row = 0, added = true }, { row = 1, added = true } }, _get_decorations(0))
     end)
 
+    it("compares a moved file with its old path", function()
+        repo.git(root, { "mv", "file.lua", "moved.lua" })
+        repo.write(root, "moved.lua", { "a", "B", "c" })
+        vim.cmd.edit(vim.fs.joinpath(root, "moved.lua"))
+
+        require("sidecar").toggle_diff()
+
+        assert.same({ { row = 1, added = true }, { row = 1, deleted = { "b" }, above = true } }, _get_decorations(0))
+    end)
+
     it("expands tabs in deleted lines", function()
         repo.write(root, "file.lua", { "\tindented" })
         repo.git(root, { "commit", "-qam", "tabs" })

@@ -44,6 +44,14 @@ local function _output(arguments, cwd)
     return result.stdout or "", nil
 end
 
+--- Build the argument that makes git find renames at least `threshold` percent similar.
+---
+---@param threshold integer The least similarity in percent, from `rename_threshold`.
+---@return string # The argument, e.g. `--find-renames=50%`.
+local function _find_renames(threshold)
+    return string.format("--find-renames=%d%%", threshold)
+end
+
 --- Split `text` into lines the same way a buffer stores them.
 ---
 ---@param text string The file contents.
@@ -277,11 +285,14 @@ end
 --- Does not write the index, so it does not wake up watchers of the index file.
 ---
 ---@param root string The repository root.
+---@param threshold integer The least similarity in percent of a staged rename.
 ---@return sidecar.ChangedFile[]? # The changed files.
 ---@return string? # The error message.
-function M.status(root)
-    local output, message =
-        _output({ "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all" }, root)
+function M.status(root, threshold)
+    local output, message = _output(
+        { "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", _find_renames(threshold) },
+        root
+    )
 
     if not output then
         return nil, message
@@ -365,15 +376,17 @@ end
 
 --- Find the changes of every file, with hunks cut the same way as the inline diff.
 ---
---- Renames are shown as a new file, the same way the inline diff shows them.
+--- A renamed file is compared with its old path, the same way the inline diff compares it. A file
+--- that was only renamed has no hunks.
 ---
 ---@param root string The repository root.
 ---@param base "HEAD" | "index" | string Compare the working tree with HEAD, with the index to find unstaged
 ---    changes, or with the commit of this hash.
+---@param threshold integer The least similarity in percent of a rename.
 ---@return table<string, sidecar.FileChanges>? # Each changed path mapped to its changes. Empty without commits
 ---    when `base` is HEAD.
 ---@return string? # The error message.
-function M.changes(root, base)
+function M.changes(root, base, threshold)
     if base == "HEAD" and not M.head_sha(root) then
         return {}, nil
     end
@@ -384,7 +397,7 @@ function M.changes(root, base)
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
-        "--no-renames",
+        _find_renames(threshold),
         "--histogram",
         "--src-prefix=a/",
         "--dst-prefix=b/",
@@ -403,19 +416,35 @@ function M.changes(root, base)
     return M.parse_changes(output), nil
 end
 
---- Parse the output of `git diff --name-status -z --no-renames`.
+--- Parse the output of `git diff --name-status -z --find-renames=<n>%`.
 ---
 ---@param output string The raw output.
 ---@return sidecar.ChangedFile[] # The changed files in the order git printed them. None of them is staged.
 function M.parse_name_status(output)
     local fields = vim.split(output, "\0", { plain = true })
     local files = {}
+    local index = 1
 
-    for index = 1, #fields - 1, 2 do
-        local code = fields[index]
-        ---@type sidecar.FileStatus
-        local status = code == "A" and "added" or code == "D" and "deleted" or "modified"
-        table.insert(files, { path = fields[index + 1], status = status, stage = "unstaged" })
+    while index < #fields do
+        -- Renames and copies carry a similarity score, e.g. `R100`.
+        local code = fields[index]:sub(1, 1)
+        ---@type sidecar.ChangedFile
+        local file = { path = fields[index + 1], status = "modified", stage = "unstaged" }
+
+        if code == "R" or code == "C" then
+            -- Renames and copies are followed by the old path, then the new path.
+            file.old_path = fields[index + 1]
+            file.path = fields[index + 2]
+            file.status = code == "R" and "renamed" or "added"
+            index = index + 1
+        elseif code == "A" then
+            file.status = "added"
+        elseif code == "D" then
+            file.status = "deleted"
+        end
+
+        table.insert(files, file)
+        index = index + 2
     end
 
     return files
@@ -423,14 +452,16 @@ end
 
 --- List every file that differs between a commit and the working tree, including untracked files.
 ---
---- Renames are shown as a deleted and an added file, the same way the inline diff shows them.
+--- A file moved between tracked paths is one renamed file with its old path. A file moved to an
+--- untracked path is a deleted and an untracked file, the same way `git status` shows it.
 ---
 ---@param root string The repository root.
 ---@param base string The hash of the commit to compare with.
+---@param threshold integer The least similarity in percent of a rename.
 ---@return sidecar.ChangedFile[]? # The changed files.
 ---@return string? # The error message.
-function M.changed_files(root, base)
-    local output, message = _output({ "diff", "--name-status", "-z", "--no-renames", base, "--" }, root)
+function M.changed_files(root, base, threshold)
+    local output, message = _output({ "diff", "--name-status", "-z", _find_renames(threshold), base, "--" }, root)
 
     if not output then
         return nil, message
@@ -449,6 +480,77 @@ function M.changed_files(root, base)
     end
 
     return files, nil
+end
+
+--- Read the old version of a file: as it is in a commit, or at its old path if it was renamed since.
+---
+--- Renames are found the same way as in `changes`, so the inline diff and the hunk counts agree.
+---
+---@param root string The repository root.
+---@param rev string The commit, e.g. `"HEAD"` or a hash.
+---@param path string The current path relative to `root`.
+---@param threshold integer The least similarity in percent of a rename.
+---@return string[]? # The lines of the old version, or nil if the file is new.
+---@return string? # The error message if git failed.
+function M.show_old_version(root, rev, path, threshold)
+    local lines, message = M.show_file(root, rev, path)
+
+    if lines or message or (rev == "HEAD" and not M.head_sha(root)) then
+        return lines, message
+    end
+
+    local output
+    output, message =
+        _output({ "diff", "--name-status", "-z", _find_renames(threshold), "--diff-filter=R", rev, "--" }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    for _, file in ipairs(M.parse_name_status(output)) do
+        if file.path == path then
+            return M.show_file(root, rev, assert(file.old_path))
+        end
+    end
+
+    return nil, nil
+end
+
+--- Find how similar a file must be to its old path to count as renamed: `sidecar.renameThreshold` from the git
+--- config of the repository, or `fallback` when it is not set.
+---
+---@param root string The repository root.
+---@param fallback integer The value of `checklist.rename_threshold`.
+---@return integer? # The least similarity in percent, from 1 to 100.
+---@return string? # The error message, naming the setting, when the value is not an integer from 1 to 100.
+function M.rename_threshold(root, fallback)
+    local result, message = _run({ "config", "--get", "sidecar.renameThreshold" }, root)
+
+    if not result then
+        return nil, message
+    end
+
+    -- git config exits with 1 when the key is not set.
+    if result.code ~= 0 and result.code ~= 1 then
+        return nil,
+            string.format('"git config --get sidecar.renameThreshold" failed: %s', vim.trim(result.stderr or ""))
+    end
+
+    local name = "checklist.rename_threshold"
+    ---@type integer | string
+    local value = fallback
+
+    if result.code == 0 then
+        name, value = "git config sidecar.renameThreshold", vim.trim(result.stdout or "")
+    end
+
+    local threshold = tonumber(value)
+
+    if not threshold or threshold ~= math.floor(threshold) or threshold < 1 or threshold > 100 then
+        return nil, string.format("%s: expected an integer from 1 to 100, got %s.", name, vim.inspect(value))
+    end
+
+    return threshold, nil
 end
 
 --- Find the main branch: the one `origin/HEAD` points to, else `main` or `master`.

@@ -327,6 +327,62 @@ describe("review against a base commit", function()
         assert.same({}, messages)
     end)
 
+    it("lists a file moved since the base as renamed, without its old path as deleted", function()
+        vim.fn.mkdir(vim.fs.joinpath(root, "moved"))
+        repo.git(root, { "mv", "b.lua", "moved/b.lua" })
+        repo.git(root, { "commit", "-q", "-m", "move" })
+
+        require("sidecar").review(base)
+
+        assert.same({
+            ["a.lua"] = "[ ] modified",
+            ["gone.lua"] = "[ ] deleted",
+            ["moved/b.lua"] = "[ ] renamed from b.lua",
+        }, get_items())
+        assert.same({}, messages)
+    end)
+
+    it("finds renames as similar as the git config of the repository asks", function()
+        repo.git(root, { "mv", "b.lua", "moved.lua" })
+        repo.write(root, "moved.lua", { "b", "x", "y" })
+        repo.git(root, { "commit", "-q", "-am", "move" })
+
+        require("sidecar").review(base)
+
+        assert.equal("[ ] added", get_items()["moved.lua"])
+        require("sidecar").done()
+
+        repo.git(root, { "config", "sidecar.renameThreshold", "30" })
+        require("sidecar").review(base)
+
+        assert.equal("[ ] renamed from b.lua", get_items()["moved.lua"])
+        assert.is_nil(get_items()["b.lua"])
+    end)
+
+    it("reports a rename threshold in the git config that is not a number", function()
+        repo.git(root, { "config", "sidecar.renameThreshold", "many" })
+
+        require("sidecar").review(base)
+
+        assert.same({
+            message = 'Sidecar: git config sidecar.renameThreshold: expected an integer from 1 to 100, got "many".',
+            level = vim.log.levels.ERROR,
+        }, messages[1])
+    end)
+
+    it("shows no changes in a file that was only moved since the base", function()
+        repo.git(root, { "mv", "b.lua", "moved.lua" })
+        repo.git(root, { "commit", "-q", "-m", "move" })
+        require("sidecar").review(base)
+
+        vim.cmd.edit(vim.fs.joinpath(root, "moved.lua"))
+
+        assert.is_true(diff.is_enabled(vim.api.nvim_get_current_buf()))
+        assert.same({}, vim.api.nvim_buf_get_extmarks(0, diff.NAMESPACE, 0, -1, {}))
+        local entry = checklist.entries()[assert(checklist.find(0))]
+        assert.same({ "moved.lua", 1, 1 }, { entry.path, entry.line, entry.hunks })
+    end)
+
     it("shows the inline diff against the base, also after toggling it", function()
         require("sidecar").review(base)
         local bufnr = vim.api.nvim_get_current_buf()

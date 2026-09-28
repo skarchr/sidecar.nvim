@@ -116,7 +116,13 @@ local function _load_old_lines(state)
         return true
     end
 
-    local old_lines, message = git.show_file(state.root, state.base or "HEAD", state.path)
+    local fallback = require("sidecar._core.configuration").DATA.checklist.rename_threshold
+    local threshold, message = git.rename_threshold(state.root, fallback)
+    local old_lines
+
+    if threshold then
+        old_lines, message = git.show_old_version(state.root, state.base or "HEAD", state.path, threshold)
+    end
 
     if message then
         vim.notify("Sidecar: " .. message, vim.log.levels.ERROR)

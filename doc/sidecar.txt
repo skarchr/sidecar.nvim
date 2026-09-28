@@ -86,6 +86,7 @@ Every option with its default:
         checklist = {
             provider = "sidebar",
             stage_reviewed = false,
+            rename_threshold = 50,
             sidebar = {
                 position = "right",
                 width = 40,
@@ -164,6 +165,27 @@ checklist.stage_reviewed ~
     require("sidecar").setup({ checklist = { stage_reviewed = true } })
 <
 
+                                   *sidecar-config-checklist.rename_threshold*
+checklist.rename_threshold ~
+    How similar, in percent, a file must be to a deleted file for git to
+    count it as renamed from it (`git diff --find-renames=<n>%`). The
+    checklist, the hunk counts, and the inline diff (|:Sidecar-diff|) all
+    use it. Git measures the unchanged content against the size of the
+    larger file, so a moved file with many added lines can fall below the
+    threshold and show as a deleted and an added file. A lower value finds
+    those, but may pair files that only share boilerplate. Defaults to `50`,
+    the default of git.
+
+    A repository overrides it with the `sidecar.renameThreshold` key of its
+    git config, e.g. in the repository:
+>sh
+    git config sidecar.renameThreshold 30
+<
+    Add `--global` to set it for every repository instead. The value is read
+    each time the checklist refreshes or an inline diff loads, and a value
+    that is not an integer from 1 to 100 is reported with the name of the
+    setting.
+
                                             *sidecar-config-checklist.sidebar*
 checklist.sidebar ~
     Settings for the sidebar, used when |sidecar-config-checklist.provider| is
@@ -183,8 +205,8 @@ checklist.sidebar ~
               `"hunks"`     The number of hunks left to review, e.g. `4`.
               `"progress"`  The reviewed hunks of all hunks, e.g. `2/4`.
               Hunks are cut the same way as the inline diff. An
-              untracked, deleted, or binary file is one hunk. Only
-              |sidecar-config-checklist.stage_reviewed| tracks single
+              untracked, deleted, binary, or only renamed file is one
+              hunk. Only |sidecar-config-checklist.stage_reviewed| tracks single
               hunks: a staged hunk counts as reviewed, so a file with
               two of four hunks staged shows `2/4` (or `2` left).
               Without it a file is reviewed as a whole, so the count
@@ -226,10 +248,9 @@ checklist.sidebar ~
     `<status> <icon><name>` with its mark at the right edge of the window
     (see `mark_position` in |sidecar-config-checklist.sidebar|): the mark is
     `✓` for a reviewed file and `—` otherwise (or a hunk count, see
-    `pending_mark`), and the status is `M`
-    (modified), `A` (added), `D` (deleted), `R` (renamed, followed by
-    `← {old path}`), or `?` (untracked). The color of the status shows
-    what is staged: green (`SidecarSidebarStaged`) when every change of the
+    `pending_mark`), and the status is `M` (modified), `A` (added), `D`
+    (deleted), `R` (renamed), or `?` (untracked). The color of the status
+    shows what is staged: green (`SidecarSidebarStaged`) when every change of the
     file is staged, yellow (`SidecarSidebarPartlyStaged`) when some changes
     are staged and others are not (e.g. `MM`), and red
     (`SidecarSidebarUnstaged`) when nothing is staged or the file is
@@ -240,7 +261,7 @@ checklist.sidebar ~
     untracked files as added. In a review against a base commit, the title
     reads `Sidecar review vs {hash}` and the color of the status shows the
     kind of change instead, like lazygit: yellow for `M`
-    (`SidecarSidebarModified`), green for `A` and `?`
+    and `R` (`SidecarSidebarModified`), green for `A` and `?`
     (`SidecarSidebarAdded`), and red for `D` (`SidecarSidebarDeleted`).
     Below it, the repository folder is the root of the tree. One space keeps
     the text off the left and right edges of the window.
@@ -407,7 +428,10 @@ COMMANDS                                                    *sidecar-commands*
     is looked up once and stays fixed until |:Sidecar-done|. The inline
     diffs, also those turned on with |:Sidecar-diff| during the review,
     compare with it, and deleted files open as `sidecar://{hash}/{path}`.
-    Marking a file reviewed never stages it, even with
+    A file moved since the commit is one renamed file (`R`) instead of a
+    deleted and an added file, as long as git finds the rename (see
+    |sidecar-config-checklist.rename_threshold|) and the new path is
+    tracked. Marking a file reviewed never stages it, even with
     |sidecar-config-checklist.stage_reviewed|, and each base commit keeps its
     own reviewed marks (see |sidecar-storage|). Completion offers `pick` and
     the branch and tag names of the repository.
@@ -484,6 +508,12 @@ COMMANDS                                                    *sidecar-commands*
     Show or hide the inline diff of the current buffer. Works on any file in
     a git repository, with or without a review. During a review against a
     base commit, the diff compares with that commit instead of HEAD.
+
+    A renamed file compares with its old path, so a file that was only
+    moved shows no changes. git decides what is a rename: the new path must
+    be tracked (e.g. with `git mv`) and the content as similar as
+    |sidecar-config-checklist.rename_threshold| asks. Otherwise the file
+    shows as new, with every line added.
 
                                                             *:Sidecar-comment*
 :[range]Sidecar comment

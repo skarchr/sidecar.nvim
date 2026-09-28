@@ -117,6 +117,20 @@ describe("health", function()
         )
     end)
 
+    it("accepts a rename threshold from 1 to 100", function()
+        assert.same({}, get_issues({ checklist = { rename_threshold = 1 } }))
+        assert.same({}, get_issues({ checklist = { rename_threshold = 100 } }))
+    end)
+
+    it("reports a rename threshold out of range or not a number", function()
+        local expected = "checklist.rename_threshold: expected an integer from 1 to 100, got %s."
+
+        assert.same({ expected:format("0") }, get_issues({ checklist = { rename_threshold = 0 } }))
+        assert.same({ expected:format("101") }, get_issues({ checklist = { rename_threshold = 101 } }))
+        assert.same({ expected:format("50.5") }, get_issues({ checklist = { rename_threshold = 50.5 } }))
+        assert.same({ expected:format('"50%"') }, get_issues({ checklist = { rename_threshold = "50%" } }))
+    end)
+
     it("reports a sidebar position other than left or right", function()
         assert.same(
             { 'checklist.sidebar.position: expected "left" or "right", got "top".' },

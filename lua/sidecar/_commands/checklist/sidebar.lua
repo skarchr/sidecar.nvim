@@ -145,10 +145,6 @@ M.VIEW = {
 
         table.insert(chunks, { name, entry.reviewed and "SidecarChecklistPending" or nil })
 
-        if entry.old_path then
-            table.insert(chunks, { " ← " .. entry.old_path, "SidecarChecklistStatus" })
-        end
-
         return chunks, on_right and { mark, { sidebar.PADDING } } or nil
     end,
 
