@@ -260,3 +260,239 @@ describe("review session", function()
         end)
     end)
 end)
+
+describe("review against a base commit", function()
+    local root
+    local base
+    local messages
+
+    --- Get the text of every checklist item, keyed by file path.
+    ---
+    ---@return table<string, string> # Relative path to item text.
+    local function get_items()
+        local items = {}
+
+        for _, item in ipairs(vim.fn.getqflist()) do
+            local name = vim.api.nvim_buf_get_name(item.bufnr)
+            local path = name:gsub("^sidecar://[^/]+/", ""):gsub("^" .. vim.pesc(root) .. "/", "")
+            items[path] = item.text
+        end
+
+        return items
+    end
+
+    --- Replace `vim.ui.select` with a function that records each call and answers with `answer`.
+    ---
+    ---@param answer fun(items: any[], call: integer): any The choice for each call.
+    ---@return { items: any[], opts: table }[] # The recorded calls.
+    local function stub_select(answer)
+        local calls = {}
+
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(items, opts, on_choice)
+            table.insert(calls, { items = items, opts = opts })
+            on_choice(answer(items, #calls))
+        end
+
+        return calls
+    end
+
+    before_each(function()
+        configuration.reset()
+        vim.g.sidecar_configuration = { checklist = { provider = "quickfix" } }
+        checklist.reset()
+        messages = repo.capture_notifications()
+        root = repo.create({ ["a.lua"] = { "a" }, ["b.lua"] = { "b" }, ["gone.lua"] = { "gone" } })
+        repo.git(root, { "branch", "-M", "main" })
+        base = vim.trim(repo.git(root, { "rev-parse", "HEAD" }))
+        repo.git(root, { "checkout", "-q", "-b", "feature" })
+        repo.write(root, "a.lua", { "A" })
+        repo.git(root, { "rm", "-q", "gone.lua" })
+        repo.git(root, { "commit", "-q", "-am", "work" })
+    end)
+
+    after_each(function()
+        -- Restore vim.ui.select first: a stub that picks the first item would answer Yes to the summary prompt.
+        vim.ui.select = _ORIGINAL_SELECT
+        pcall(require("sidecar").done)
+        vim.notify = _ORIGINAL_NOTIFY
+        repo.remove(root)
+    end)
+
+    it("lists the committed changes since the base when nothing is uncommitted", function()
+        vim.cmd("Sidecar review " .. base:sub(1, 7))
+
+        assert.same({ ["a.lua"] = "[ ] modified", ["gone.lua"] = "[ ] deleted" }, get_items())
+        assert.equal("a.lua", _current_file(root))
+        assert.same({}, messages)
+    end)
+
+    it("shows the inline diff against the base, also after toggling it", function()
+        require("sidecar").review(base)
+        local bufnr = vim.api.nvim_get_current_buf()
+
+        assert.is_true(diff.is_enabled(bufnr))
+        assert.is_true(#vim.api.nvim_buf_get_extmarks(bufnr, diff.NAMESPACE, 0, -1, {}) > 0)
+
+        vim.cmd("Sidecar diff")
+        vim.cmd("Sidecar diff")
+
+        assert.is_true(#vim.api.nvim_buf_get_extmarks(bufnr, diff.NAMESPACE, 0, -1, {}) > 0)
+    end)
+
+    it("shows deleted files with their content in the base", function()
+        require("sidecar").review(base)
+
+        local bufnr = vim.fn.bufnr("sidecar://" .. base:sub(1, 7) .. "/gone.lua")
+        assert.is_not.equal(-1, bufnr)
+        assert.same({ "gone" }, vim.api.nvim_buf_get_lines(bufnr, 0, -1, false))
+    end)
+
+    it("never stages a file marked reviewed, even with stage_reviewed", function()
+        vim.g.sidecar_configuration = { checklist = { provider = "quickfix", stage_reviewed = true } }
+        repo.write(root, "b.lua", { "B" })
+        require("sidecar").review(base)
+
+        require("sidecar").next()
+
+        assert.equal("", repo.git(root, { "diff", "--cached", "--name-only" }))
+        assert.equal("[x] modified", get_items()["a.lua"])
+        assert.equal("[ ] modified", get_items()["b.lua"])
+    end)
+
+    it("keeps the reviewed marks of each base apart", function()
+        repo.write(root, "a.lua", { "AA" })
+        require("sidecar").review(base)
+        require("sidecar").toggle_reviewed()
+        require("sidecar").done()
+        stub_select(function()
+            return "No"
+        end)
+
+        require("sidecar").review()
+        assert.same({ ["a.lua"] = "[ ] modified" }, get_items())
+        require("sidecar").done()
+
+        require("sidecar").review(base)
+        assert.equal("[x] modified", get_items()["a.lua"])
+    end)
+
+    it("reports a revision that is not a commit", function()
+        vim.cmd("Sidecar review nope")
+
+        assert.same({
+            {
+                message = string.format('Sidecar review: "nope" is not a commit in "%s".', root),
+                level = vim.log.levels.ERROR,
+            },
+        }, messages)
+        assert.is_nil(require("sidecar").status())
+    end)
+
+    it("says so when nothing changed since the base", function()
+        require("sidecar").review("HEAD")
+
+        local head = vim.trim(repo.git(root, { "rev-parse", "--short=7", "HEAD" }))
+        assert.same({
+            {
+                message = string.format("Sidecar: There are no changes since %s to review.", head),
+                level = vim.log.levels.INFO,
+            },
+        }, messages)
+    end)
+
+    it("reports the base in the status", function()
+        require("sidecar").review(base)
+
+        assert.same({ reviewed = 0, total = 2, current = false, base = base:sub(1, 7) }, require("sidecar").status())
+    end)
+
+    it("lists the newest commits in commit order with their marks, and labels the merge-base with main", function()
+        local calls = stub_select(function()
+            return nil
+        end)
+
+        vim.cmd("Sidecar review pick")
+
+        local format_item = calls[1].opts.format_item
+        local short = base:sub(1, #calls[1].items[2].short)
+        local work = vim.trim(repo.git(root, { "rev-parse", "--short", "HEAD" }))
+        assert.same({
+            "● " .. work .. " work",
+            "✓ " .. short .. " (merge-base with main) initial",
+        }, vim.tbl_map(format_item, calls[1].items))
+        assert.same({
+            { "● ", "SidecarCommitLocal" },
+            { work .. " ", "SidecarCommitLocal" },
+            { "", "SidecarChecklistStatus" },
+            { "work" },
+        }, format_item(calls[1].items[1], true))
+        assert.is_nil(require("sidecar").status())
+    end)
+
+    it("adds the merge-base last when it is older than the listed commits", function()
+        local selector = require("sidecar._commands.review.selector")
+        local limit = selector.LIMIT
+        selector.LIMIT = 1
+        local calls = stub_select(function()
+            return nil
+        end)
+
+        vim.cmd("Sidecar review pick")
+        selector.LIMIT = limit
+
+        assert.same(
+            { "work", "initial" },
+            vim.tbl_map(function(item)
+                return item.subject
+            end, calls[1].items)
+        )
+        assert.equal("merge-base with main", calls[1].items[2].label)
+    end)
+
+    it("reviews the commit chosen in the selector", function()
+        stub_select(function(items)
+            return items[2]
+        end)
+
+        vim.cmd("Sidecar review pick")
+
+        assert.equal(base:sub(1, 7), require("sidecar").status().base)
+        assert.same({ ["a.lua"] = "[ ] modified", ["gone.lua"] = "[ ] deleted" }, get_items())
+    end)
+
+    it("offers the selector when there are no uncommitted changes", function()
+        local calls = stub_select(function(items, call)
+            return call == 1 and "Yes" or items[2]
+        end)
+
+        vim.cmd("Sidecar review")
+
+        assert.equal("No uncommitted changes. Pick a commit to review against?", calls[1].opts.prompt)
+        assert.equal("Review changes since", calls[2].opts.prompt)
+        assert.equal(base:sub(1, 7), require("sidecar").status().base)
+    end)
+
+    it("does not open the selector when the answer is No", function()
+        local calls = stub_select(function()
+            return "No"
+        end)
+
+        vim.cmd("Sidecar review")
+
+        assert.equal(1, #calls)
+        assert.is_nil(require("sidecar").status())
+    end)
+
+    it("leaves out the merge-base on the main branch", function()
+        repo.git(root, { "checkout", "-q", "main" })
+        local calls = stub_select(function()
+            return nil
+        end)
+
+        vim.cmd("Sidecar review pick")
+
+        assert.equal(1, #calls[1].items)
+        assert.is_nil(calls[1].items[1].label)
+    end)
+end)

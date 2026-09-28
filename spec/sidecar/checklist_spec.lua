@@ -5,6 +5,7 @@ local configuration = require("sidecar._core.configuration")
 local repo = require("helpers.repo")
 
 local _ORIGINAL_NOTIFY = vim.notify
+local _ORIGINAL_SELECT = vim.ui.select
 
 --- Get the text of every item in the current quickfix list, keyed by file name.
 ---
@@ -41,6 +42,7 @@ describe("checklist", function()
     after_each(function()
         pcall(require("sidecar").done)
         vim.notify = _ORIGINAL_NOTIFY
+        vim.ui.select = _ORIGINAL_SELECT
         repo.remove(root)
     end)
 
@@ -72,16 +74,12 @@ describe("checklist", function()
         assert.is_false(vim.bo[bufnr].modifiable)
     end)
 
-    it("says so when nothing changed", function()
-        require("sidecar").review()
-
-        assert.same(
-            { message = "Sidecar: There are no changed files to review.", level = vim.log.levels.INFO },
-            messages[1]
-        )
-    end)
-
     it("does not show the checklist when nothing changed", function()
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(_, _, on_choice)
+            on_choice("No")
+        end
+
         require("sidecar").review()
 
         for _, window in ipairs(vim.api.nvim_list_wins()) do

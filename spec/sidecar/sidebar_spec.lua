@@ -78,14 +78,19 @@ end
 
 --- Get the highlight group of the file status on the sidebar line that contains `text`.
 ---
+--- A line that is exactly `text` wins over lines that only contain it, e.g. the root line
+--- ` 4` over a title that ends in `0/4`.
+---
 ---@param text string Plain text on the line.
 ---@param status string The status letters, e.g. `"M "`.
 ---@return string? # The highlight group, or nil when the status is not highlighted.
 local function _get_status_highlight(text, status)
     local bufnr = vim.fn.bufnr(sidebar.BUFFER_NAME)
+    local lines = _get_lines()
+    local exact = vim.fn.index(lines, text) + 1
 
-    for line, content in ipairs(_get_lines()) do
-        if content:find(text, 1, true) then
+    for line, content in ipairs(lines) do
+        if (exact > 0 and line == exact) or (exact == 0 and content:find(text, 1, true)) then
             local column = assert(content:find(status, 1, true), "The line has no status: " .. content) - 1
             local marks = vim.api.nvim_buf_get_extmarks(
                 bufnr,
@@ -195,6 +200,17 @@ describe("sidebar", function()
         assert.same({}, messages)
     end)
 
+    it("shows the base commit in the title and no stage colors in a review against it", function()
+        repo.git(root, { "add", "-A" })
+        repo.git(root, { "commit", "-q", "-m", "work" })
+        local base = vim.trim(repo.git(root, { "rev-parse", "HEAD~1" }))
+
+        require("sidecar").review(base)
+
+        assert.equal(string.format(" Sidecar review vs %s  ✓ 0/5", base:sub(1, 7)), _get_lines()[1])
+        assert.equal("SidecarChecklistStatus", _get_status_highlight("one.lua", "M "))
+    end)
+
     it("puts the sidebar cursor on the file that the review opened", function()
         require("sidecar").review()
 
@@ -229,7 +245,7 @@ describe("sidebar", function()
         assert.same(lines, _get_lines())
         assert.equal("SidecarSidebarTitle", _get_status_highlight("Sidecar review", "Sidecar review"))
         local name = vim.fs.basename(root)
-        assert.equal("SidecarSidebarDirectory", _get_status_highlight(name, name))
+        assert.equal("SidecarSidebarDirectory", _get_status_highlight(_root_line(root), name))
     end)
 
     it("sums up the changed files in muted italics between the title and the root", function()

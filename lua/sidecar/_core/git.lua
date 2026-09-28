@@ -132,14 +132,31 @@ function M.head_sha(root)
     return vim.trim(output)
 end
 
---- Read the HEAD version of a file.
+--- Resolve a revision, e.g. a branch name or a short hash, to the full hash of its commit.
 ---
 ---@param root string The repository root.
+---@param rev string The revision.
+---@return string? # The full commit hash.
+---@return string? # The error message, naming `rev`, if it is not a commit.
+function M.resolve(root, rev)
+    local output = _output({ "rev-parse", "--verify", "--quiet", "--end-of-options", rev .. "^{commit}" }, root)
+
+    if not output or output == "" then
+        return nil, string.format('"%s" is not a commit in "%s".', rev, root)
+    end
+
+    return vim.trim(output), nil
+end
+
+--- Read a file as it is in a commit.
+---
+---@param root string The repository root.
+---@param rev string The commit, e.g. `"HEAD"` or a hash.
 ---@param path string The path relative to `root`.
----@return string[]? # The lines of the file, or nil if the file is not in HEAD.
+---@return string[]? # The lines of the file, or nil if the file is not in the commit.
 ---@return string? # The error message if git failed.
-function M.show_head(root, path)
-    local blob = _output({ "rev-parse", "--verify", "--quiet", "HEAD:" .. path }, root)
+function M.show_file(root, rev, path)
+    local blob = _output({ "rev-parse", "--verify", "--quiet", rev .. ":" .. path }, root)
 
     if not blob or blob == "" then
         return nil, nil
@@ -351,7 +368,8 @@ end
 --- Renames are shown as a new file, the same way the inline diff shows them.
 ---
 ---@param root string The repository root.
----@param base "HEAD" | "index" Compare the working tree with HEAD, or with the index to find unstaged changes.
+---@param base "HEAD" | "index" | string Compare the working tree with HEAD, with the index to find unstaged
+---    changes, or with the commit of this hash.
 ---@return table<string, sidecar.FileChanges>? # Each changed path mapped to its changes. Empty without commits
 ---    when `base` is HEAD.
 ---@return string? # The error message.
@@ -372,8 +390,8 @@ function M.changes(root, base)
         "--dst-prefix=b/",
     }
 
-    if base == "HEAD" then
-        table.insert(arguments, 2, "HEAD")
+    if base ~= "index" then
+        table.insert(arguments, 2, base)
     end
 
     local output, message = _output(arguments, root)
@@ -383,6 +401,188 @@ function M.changes(root, base)
     end
 
     return M.parse_changes(output), nil
+end
+
+--- Parse the output of `git diff --name-status -z --no-renames`.
+---
+---@param output string The raw output.
+---@return sidecar.ChangedFile[] # The changed files in the order git printed them. None of them is staged.
+function M.parse_name_status(output)
+    local fields = vim.split(output, "\0", { plain = true })
+    local files = {}
+
+    for index = 1, #fields - 1, 2 do
+        local code = fields[index]
+        ---@type sidecar.FileStatus
+        local status = code == "A" and "added" or code == "D" and "deleted" or "modified"
+        table.insert(files, { path = fields[index + 1], status = status, stage = "unstaged" })
+    end
+
+    return files
+end
+
+--- List every file that differs between a commit and the working tree, including untracked files.
+---
+--- Renames are shown as a deleted and an added file, the same way the inline diff shows them.
+---
+---@param root string The repository root.
+---@param base string The hash of the commit to compare with.
+---@return sidecar.ChangedFile[]? # The changed files.
+---@return string? # The error message.
+function M.changed_files(root, base)
+    local output, message = _output({ "diff", "--name-status", "-z", "--no-renames", base, "--" }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    local files = M.parse_name_status(output)
+    local untracked
+    untracked, message = _output({ "ls-files", "--others", "--exclude-standard", "-z" }, root)
+
+    if not untracked then
+        return nil, message
+    end
+
+    for _, path in ipairs(vim.split(untracked, "\0", { plain = true, trimempty = true })) do
+        table.insert(files, { path = path, status = "untracked", stage = "unstaged" })
+    end
+
+    return files, nil
+end
+
+--- Find the main branch: the one `origin/HEAD` points to, else `main` or `master`.
+---
+---@param root string The repository root.
+---@return string? # The branch name, e.g. `"origin/main"`, or nil if there is none.
+function M.main_branch(root)
+    local remote_head = _output({ "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD" }, root)
+
+    if remote_head and remote_head ~= "" then
+        return vim.trim(remote_head)
+    end
+
+    for _, name in ipairs({ "main", "master" }) do
+        if M.resolve(root, "refs/heads/" .. name) then
+            return name
+        end
+    end
+
+    return nil
+end
+
+--- Find the newest commit that two revisions share.
+---
+---@param root string The repository root.
+---@param left string A revision.
+---@param right string Another revision.
+---@return string? # The full hash, or nil if they share no commit.
+---@return string? # The error message if git failed.
+function M.merge_base(root, left, right)
+    local result, message = _run({ "merge-base", left, right }, root)
+
+    if not result then
+        return nil, message
+    end
+
+    -- Exit code 1 without output means the revisions have no common commit.
+    if result.code == 1 and vim.trim(result.stdout or "") == "" then
+        return nil, nil
+    end
+
+    if result.code ~= 0 then
+        return nil, string.format('"git merge-base %s %s" failed: %s', left, right, vim.trim(result.stderr or ""))
+    end
+
+    return vim.trim(result.stdout or ""), nil
+end
+
+--- List the commits reachable from `from` that are not reachable from `exclude`.
+---
+---@param root string The repository root.
+---@param from string The revision to start from.
+---@param exclude string The revision whose commits to leave out.
+---@return table<string, true>? # The full hashes.
+---@return string? # The error message.
+local function _get_commits_not_in(root, from, exclude)
+    local output, message = _output({ "rev-list", from, "^" .. exclude, "--" }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    local hashes = {}
+
+    for _, hash in ipairs(M.split_lines(output)) do
+        hashes[hash] = true
+    end
+
+    return hashes, nil
+end
+
+--- List the newest commits of a revision and whether each one is pushed and in the main branch.
+---
+--- A commit is `"local"` when it is not in the upstream of the current branch (or there is no upstream
+--- and it is not in the main branch), `"main"` when it is in the main branch, and `"pushed"` otherwise.
+---
+---@param root string The repository root.
+---@param from string The revision to start from, e.g. `"HEAD"`.
+---@param limit integer The number of commits to list.
+---@param main string? The main branch, from `main_branch()`.
+---@return sidecar.Commit[]? # The commits, newest first.
+---@return string? # The error message.
+function M.commits(root, from, limit, main)
+    local output, message = _output({ "log", "-n", tostring(limit), "--format=%H%x00%h%x00%s", from, "--" }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    local not_in_main = nil
+
+    if main then
+        not_in_main, message = _get_commits_not_in(root, from, main)
+
+        if not not_in_main then
+            return nil, message
+        end
+    end
+
+    -- Without an upstream, nothing is pushed: every commit outside the main branch is local.
+    local has_upstream = M.resolve(root, "@{upstream}") ~= nil
+    local not_pushed = nil
+
+    if has_upstream then
+        not_pushed, message = _get_commits_not_in(root, from, "@{upstream}")
+
+        if not not_pushed then
+            return nil, message
+        end
+    end
+
+    ---@type sidecar.Commit[]
+    local commits = {}
+
+    for _, line in ipairs(M.split_lines(output)) do
+        local hash, short, subject = unpack(vim.split(line, "\0", { plain = true }))
+        local in_main = main ~= nil and not assert(not_in_main)[hash]
+        ---@type sidecar.CommitState
+        local state
+
+        if not_pushed and not_pushed[hash] then
+            state = "local"
+        elseif in_main then
+            state = "main"
+        elseif has_upstream then
+            state = "pushed"
+        else
+            state = "local"
+        end
+
+        table.insert(commits, { hash = hash, short = short, subject = subject or "", state = state })
+    end
+
+    return commits, nil
 end
 
 --- Stage every change of files, including deletions.

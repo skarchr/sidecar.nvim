@@ -1,4 +1,4 @@
---- Show every change of a buffer compared to HEAD, inline and all at once.
+--- Show every change of a buffer compared to HEAD or to a review base, inline and all at once.
 ---
 --- Deleted lines are drawn as virtual lines above the code that replaced them.
 --- Added and changed lines are highlighted.
@@ -16,8 +16,9 @@ local _diff = vim.text and vim.text.diff or vim.diff
 ---@class sidecar._DiffState
 ---@field root string The repository root.
 ---@field path string The file path relative to `root`.
+---@field base string? The hash of the commit to compare with, or nil to follow HEAD.
 ---@field head_sha string? The commit that `old_lines` came from.
----@field old_lines string[] The HEAD version of the file. Empty for new files.
+---@field old_lines string[] The old version of the file. Empty for new files.
 ---@field augroup integer The autocommands that keep the diff up to date.
 ---@field timer uv.uv_timer_t? The debounce timer for text changes.
 
@@ -29,7 +30,7 @@ local _STATES = {}
 
 --- Compare two versions of a file.
 ---
----@param old_lines string[] The HEAD version.
+---@param old_lines string[] The old version.
 ---@param new_lines string[] The current version.
 ---@return sidecar.Hunk[] # Every changed region.
 function M.compute_hunks(old_lines, new_lines)
@@ -90,7 +91,7 @@ function M.render(bufnr, hunks, old_lines)
     end
 end
 
---- Diff the buffer against HEAD and draw the result.
+--- Diff the buffer against its old version and draw the result.
 ---
 ---@param bufnr integer The buffer.
 local function _update(bufnr)
@@ -104,18 +105,18 @@ local function _update(bufnr)
     M.render(bufnr, M.compute_hunks(state.old_lines, new_lines), state.old_lines)
 end
 
---- Load the HEAD version of the buffer's file if HEAD moved since the last load.
+--- Load the old version of the buffer's file: from the base, or from HEAD if HEAD moved since the last load.
 ---
 ---@param state sidecar._DiffState The buffer's diff state.
 ---@return boolean # True on success. Errors are reported to the user.
-local function _load_head(state)
-    local head_sha = git.head_sha(state.root)
+local function _load_old_lines(state)
+    local head_sha = state.base or git.head_sha(state.root)
 
     if head_sha == state.head_sha and state.head_sha then
         return true
     end
 
-    local old_lines, message = git.show_head(state.root, state.path)
+    local old_lines, message = git.show_file(state.root, state.base or "HEAD", state.path)
 
     if message then
         vim.notify("Sidecar: " .. message, vim.log.levels.ERROR)
@@ -165,11 +166,18 @@ end
 
 --- Show the inline diff of a buffer and keep it up to date.
 ---
+--- A buffer that already shows its diff against another commit switches to `base`.
+---
 ---@param bufnr integer The buffer.
+---@param base string? The hash of the commit to compare with. Defaults to HEAD, following it when it moves.
 ---@return boolean # True on success. Errors are reported to the user.
-function M.enable(bufnr)
+function M.enable(bufnr, base)
     if _STATES[bufnr] then
-        return true
+        if _STATES[bufnr].base == base then
+            return true
+        end
+
+        M.disable(bufnr)
     end
 
     local name = vim.api.nvim_buf_get_name(bufnr)
@@ -197,11 +205,12 @@ function M.enable(bufnr)
     local state = {
         root = root,
         path = assert(path),
+        base = base,
         old_lines = {},
         augroup = vim.api.nvim_create_augroup("sidecar_diff_" .. bufnr, { clear = true }),
     }
 
-    if not _load_head(state) then
+    if not _load_old_lines(state) then
         vim.api.nvim_del_augroup_by_id(state.augroup)
 
         return false
@@ -223,7 +232,7 @@ function M.enable(bufnr)
         buffer = bufnr,
         desc = "Sidecar: Redraw the inline diff when HEAD may have moved.",
         callback = function()
-            if _load_head(state) then
+            if _load_old_lines(state) then
                 _update(bufnr)
             end
         end,
@@ -277,11 +286,12 @@ end
 --- Show the inline diff of a buffer if it is hidden, or hide it if it is shown.
 ---
 ---@param bufnr integer The buffer.
-function M.toggle(bufnr)
+---@param base string? The hash of the commit to compare with when showing the diff. Defaults to HEAD.
+function M.toggle(bufnr, base)
     if M.is_enabled(bufnr) then
         M.disable(bufnr)
     else
-        M.enable(bufnr)
+        M.enable(bufnr, base)
     end
 end
 

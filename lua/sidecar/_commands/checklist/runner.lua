@@ -1,4 +1,6 @@
 --- The review checklist: every changed file, shown in the quickfix list with a reviewed mark.
+---
+--- Files are compared with HEAD, or with a base commit picked for the review.
 
 local configuration = require("sidecar._core.configuration")
 local diff = require("sidecar._commands.diff.runner")
@@ -20,6 +22,9 @@ local _LIST_ID = nil
 
 ---@type string? The repository root of the checklist.
 local _ROOT = nil
+
+---@type string? The hash of the commit the checklist compares with, or nil for HEAD.
+local _BASE = nil
 
 ---@type sidecar.ChecklistEntry[] The entries shown in the checklist, from the last refresh.
 local _ENTRIES = {}
@@ -45,12 +50,27 @@ local function _get_real_path(bufnr)
     return vim.uv.fs_realpath(name) or name
 end
 
---- Get the scratch buffer that shows the HEAD version of a deleted file.
+--- Get the name of the commit the checklist compares with.
+---
+---@return string # `"HEAD"`, or the abbreviated hash of the base.
+function M.base_label()
+    return _BASE and _BASE:sub(1, 7) or "HEAD"
+end
+
+--- Get the name of the scratch buffer that shows the old version of a deleted file.
+---
+---@param path string The file path relative to the repository root.
+---@return string # The buffer name, e.g. `sidecar://HEAD/lua/a.lua`.
+local function _get_deleted_name(path)
+    return string.format("sidecar://%s/%s", M.base_label(), path)
+end
+
+--- Get the scratch buffer that shows the old version of a deleted file.
 ---
 ---@param entry sidecar.ChecklistEntry The deleted file.
 ---@return integer # The buffer.
 local function _get_deleted_buffer(entry)
-    local name = "sidecar://HEAD/" .. entry.path
+    local name = _get_deleted_name(entry.path)
     local existing = vim.fn.bufnr(name)
 
     if existing ~= -1 then
@@ -60,7 +80,7 @@ local function _get_deleted_buffer(entry)
     local bufnr = vim.api.nvim_create_buf(true, true)
     vim.api.nvim_buf_set_name(bufnr, name)
 
-    local lines, message = git.show_head(assert(_ROOT), entry.path)
+    local lines, message = git.show_file(assert(_ROOT), _BASE or "HEAD", entry.path)
 
     if message then
         _error(message)
@@ -115,11 +135,22 @@ end
 
 --- Check whether reviewed marks are the staged state of each file.
 ---
----@return boolean # True when `checklist.stage_reviewed` is on.
-local function _is_staging()
+--- A review against a base commit never stages: the index says nothing about committed changes.
+---
+---@param base string? The hash of the commit the checklist compares with, or nil for HEAD.
+---@return boolean # True when `checklist.stage_reviewed` is on and the checklist compares with HEAD.
+local function _is_staging(base)
     configuration.initialize_data_if_needed()
 
-    return configuration.DATA.checklist.stage_reviewed
+    return base == nil and configuration.DATA.checklist.stage_reviewed
+end
+
+--- Get the name of the file that stores the reviewed marks of a checklist.
+---
+---@param base string? The hash of the commit the checklist compares with, or nil for HEAD.
+---@return string # The file name. Each base commit has its own file.
+local function _get_reviewed_file(base)
+    return base and string.format("reviewed-%s.json", base) or _REVIEWED_FILE
 end
 
 --- Read the changed files of the repository and whether each one was reviewed.
@@ -128,20 +159,28 @@ end
 --- Otherwise it is reviewed when it was marked reviewed and has not changed since.
 ---
 ---@param root string The repository root.
+---@param base string? The hash of the commit to compare with. Defaults to HEAD.
 ---@return sidecar.ChecklistEntry[]? # The checklist.
 ---@return string? # The error message.
-function M.build(root)
-    local files, message = git.status(root)
+function M.build(root, base)
+    local files, message
+
+    if base then
+        files, message = git.changed_files(root, base)
+    else
+        files, message = git.status(root)
+    end
 
     if not files then
         return nil, message
     end
 
+    local staging = _is_staging(base)
     local reviewed = {}
 
-    if not _is_staging() then
+    if not staging then
         local saved
-        saved, message = store.read(root, _REVIEWED_FILE)
+        saved, message = store.read(root, _get_reviewed_file(base))
 
         if not saved then
             return nil, message
@@ -181,7 +220,7 @@ function M.build(root)
     end
 
     local changes
-    changes, message = git.changes(root, "HEAD")
+    changes, message = git.changes(root, base or "HEAD")
 
     if not changes then
         return nil, message
@@ -190,7 +229,7 @@ function M.build(root)
     -- With staging, the hunks that are not staged yet are the ones left to review.
     local unstaged = {}
 
-    if _is_staging() then
+    if staging then
         local index_changes
         index_changes, message = git.changes(root, "index")
 
@@ -208,7 +247,7 @@ function M.build(root)
         -- Untracked, binary, and deleted files, and files in a repository without commits, are one change.
         entry.hunks = change and change.hunks or 1
 
-        if _is_staging() then
+        if staging then
             entry.reviewed = entry.stage == "staged"
 
             if entry.stage == "partly_staged" then
@@ -247,7 +286,7 @@ function M.refresh(index)
         _ROOT = root
     end
 
-    local entries, message = M.build(_ROOT)
+    local entries, message = M.build(_ROOT, _BASE)
 
     if not entries then
         _error(message or "Could not build the checklist.")
@@ -276,7 +315,7 @@ function M.find(bufnr)
     local path = _get_real_path(bufnr)
 
     for index, entry in ipairs(_ENTRIES) do
-        if entry.absolute == path or name == "sidecar://HEAD/" .. entry.path then
+        if entry.absolute == path or name == _get_deleted_name(entry.path) then
             return index
         end
     end
@@ -296,6 +335,13 @@ end
 ---@return string? # The root, or nil if the checklist was never shown.
 function M.root()
     return _ROOT
+end
+
+--- Get the base commit of the checklist.
+---
+---@return string? # The hash of the commit the checklist compares with, or nil for HEAD.
+function M.base()
+    return _BASE
 end
 
 --- Get the quickfix list id of the checklist.
@@ -345,11 +391,12 @@ end
 function M.set_reviewed(entry, reviewed)
     local root = assert(_ROOT)
 
-    if _is_staging() then
+    if _is_staging(_BASE) then
         return _set_staged(root, entry, reviewed)
     end
 
-    local data, message = store.read(root, _REVIEWED_FILE)
+    local reviewed_file = _get_reviewed_file(_BASE)
+    local data, message = store.read(root, reviewed_file)
 
     if not data then
         _error(message or "Could not read the reviewed files.")
@@ -358,7 +405,7 @@ function M.set_reviewed(entry, reviewed)
     end
 
     data[entry.path] = reviewed and entry.hash or nil
-    message = store.write(root, _REVIEWED_FILE, data)
+    message = store.write(root, reviewed_file, data)
 
     if message then
         _error(message)
@@ -532,7 +579,7 @@ local function _preview_snacks_item(ctx)
         return result
     end
 
-    local old_lines, message = git.show_head(_ROOT, path)
+    local old_lines, message = git.show_file(_ROOT, _BASE or "HEAD", path)
 
     if message then
         _error(message)
@@ -613,9 +660,11 @@ end
 --- The first file keeps the focus, except with the snacks picker, which needs it for typing.
 --- Nothing is shown when no file changed.
 ---
+---@param base string? The hash of the commit to compare with. Defaults to HEAD.
 ---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).
-function M.open()
+function M.open(base)
     _ROOT = nil
+    _BASE = base
 
     local entries = M.refresh(1)
 
@@ -669,6 +718,7 @@ end
 function M.reset()
     _LIST_ID = nil
     _ROOT = nil
+    _BASE = nil
     _ENTRIES = {}
 end
 

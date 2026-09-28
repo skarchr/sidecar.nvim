@@ -1,5 +1,7 @@
 --- A review session: the checklist of changed files, with inline diffs turned on
 --- automatically and commands to step through the unreviewed files.
+---
+--- A session compares with HEAD, or with a base commit that stays fixed until the session ends.
 
 local checklist = require("sidecar._commands.checklist.runner")
 local diff = require("sidecar._commands.diff.runner")
@@ -27,7 +29,7 @@ local function _enable_diff_if_listed(bufnr)
     local index = checklist.find(bufnr)
 
     if index and checklist.entries()[index].status ~= "deleted" then
-        diff.enable(bufnr)
+        diff.enable(bufnr, checklist.base())
     end
 end
 
@@ -107,16 +109,59 @@ local function _watch_index()
     _TIMER = timer
 end
 
+--- Offer to pick a base commit when there are no uncommitted changes to review.
+local function _offer_pick()
+    -- vim.ui.select instead of confirm(): pickers like snacks draw it with a proper cursor.
+    vim.ui.select({ "Yes", "No" }, {
+        prompt = "No uncommitted changes. Pick a commit to review against?",
+    }, function(choice)
+        if choice == "Yes" then
+            M.pick()
+        end
+    end)
+end
+
 --- Start a review of the repository in the current directory.
-function M.start()
-    local entries = checklist.open()
+---
+---@param rev string? The commit to compare with, e.g. `"main"` or a hash. Defaults to HEAD, which
+---    reviews the uncommitted changes. Any other commit reviews every change since it, committed or not.
+function M.start(rev)
+    local base = nil
+
+    if rev then
+        local root, message = git.root(vim.fn.getcwd())
+
+        if root then
+            base, message = git.resolve(root, rev)
+        end
+
+        if not base then
+            vim.notify("Sidecar review: " .. (message or "Not inside a git repository."), vim.log.levels.ERROR)
+
+            return
+        end
+    end
+
+    -- Diffs of the previous session may compare with another commit.
+    if _AUGROUP then
+        diff.disable_all()
+    end
+
+    local entries = checklist.open(base)
 
     if not entries then
         return
     end
 
     if vim.tbl_isempty(entries) then
-        vim.notify("Sidecar: There are no changed files to review.", vim.log.levels.INFO)
+        if base then
+            vim.notify(
+                string.format("Sidecar: There are no changes since %s to review.", checklist.base_label()),
+                vim.log.levels.INFO
+            )
+        else
+            _offer_pick()
+        end
 
         return
     end
@@ -140,6 +185,19 @@ function M.start()
     end
 
     vim.cmd.redrawstatus({ bang = true })
+end
+
+--- Choose a commit from the newest commits of HEAD and review every change since it.
+function M.pick()
+    local root, message = git.root(vim.fn.getcwd())
+
+    if not root then
+        vim.notify("Sidecar review: " .. (message or "Not inside a git repository."), vim.log.levels.ERROR)
+
+        return
+    end
+
+    require("sidecar._commands.review.selector").pick(root, M.start)
 end
 
 --- Mark the current file reviewed and open the next unreviewed file.
@@ -253,6 +311,13 @@ function M.is_active()
     return _AUGROUP ~= nil
 end
 
+--- Get the base commit of the running review.
+---
+---@return string? # The hash of the commit the review compares with, or nil for HEAD or when no review runs.
+function M.base()
+    return M.is_active() and checklist.base() or nil
+end
+
 --- Summarize the running review for a statusline.
 ---
 ---@param bufnr integer The buffer whose reviewed mark to report.
@@ -273,7 +338,9 @@ function M.status(bufnr)
         current = entries[index].reviewed
     end
 
-    return { reviewed = reviewed, total = #entries, current = current }
+    local base = checklist.base() and checklist.base_label() or nil
+
+    return { reviewed = reviewed, total = #entries, current = current, base = base }
 end
 
 return M

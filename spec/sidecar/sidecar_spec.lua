@@ -25,7 +25,16 @@ describe(":Sidecar", function()
     end)
 
     it("reports arguments given to a subcommand that takes none", function()
-        vim.cmd("Sidecar review now")
+        vim.cmd("Sidecar next now")
+
+        assert.same(
+            { { message = 'Sidecar next: Unexpected argument "now".', level = vim.log.levels.ERROR } },
+            messages
+        )
+    end)
+
+    it("reports more than one argument given to review", function()
+        vim.cmd("Sidecar review main now")
 
         assert.same(
             { { message = 'Sidecar review: Unexpected argument "now".', level = vim.log.levels.ERROR } },
@@ -54,6 +63,21 @@ describe(":Sidecar", function()
         assert.same({ "summary" }, vim.fn.getcompletion("Sidecar comment s", "cmdline"))
         assert.same({ "clear" }, vim.fn.getcompletion("Sidecar comments ", "cmdline"))
         assert.same({ "notes" }, vim.fn.getcompletion("Sidecar export n", "cmdline"))
+    end)
+
+    it("completes pick and the branches of the repository after review", function()
+        local root = repo.create({ ["a.lua"] = { "a" } })
+        repo.git(root, { "branch", "-M", "main" })
+        repo.git(root, { "branch", "feature" })
+        repo.git(root, { "tag", "v1" })
+
+        local completions = vim.fn.getcompletion("Sidecar review ", "cmdline")
+        local picks = vim.fn.getcompletion("Sidecar review p", "cmdline")
+        repo.remove(root)
+
+        table.sort(completions)
+        assert.same({ "feature", "main", "pick", "v1" }, completions)
+        assert.same({ "pick" }, picks)
     end)
 
     it("defines every <Plug> mapping", function()

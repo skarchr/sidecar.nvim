@@ -20,9 +20,19 @@ function M.setup(data)
 end
 
 --- Start a review: list the changed files, open the first one, and show their diffs inline.
-function M.review()
+---
+---@param rev string? The commit to compare with, e.g. `"main"` or a hash. Defaults to HEAD, which reviews
+---    the uncommitted changes. Any other commit reviews every change since it, committed or not, and
+---    marking a file reviewed never stages it.
+function M.review(rev)
     _initialize()
-    require("sidecar._commands.review.runner").start()
+    require("sidecar._commands.review.runner").start(rev)
+end
+
+--- Choose a commit from the newest commits of HEAD, then review every change since it.
+function M.review_pick()
+    _initialize()
+    require("sidecar._commands.review.runner").pick()
 end
 
 --- Mark the current file reviewed and open the next unreviewed file.
@@ -76,7 +86,12 @@ end
 ---@param bufnr integer? The buffer. Defaults to the current buffer.
 function M.toggle_diff(bufnr)
     _initialize()
-    require("sidecar._commands.diff.runner").toggle(bufnr or vim.api.nvim_get_current_buf())
+
+    -- During a review against a base commit, compare with that commit instead of HEAD.
+    local review = package.loaded["sidecar._commands.review.runner"]
+    local base = review and review.base() or nil
+
+    require("sidecar._commands.diff.runner").toggle(bufnr or vim.api.nvim_get_current_buf(), base)
 end
 
 --- Write a comment about the code under the cursor, or edit the comment already there.

@@ -67,6 +67,13 @@ clearing the mark unstages it, and a file whose changes are all staged (e.g. hun
 vim.g.sidecar_configuration = { checklist = { stage_reviewed = true } }
 ```
 
+To review a whole branch, e.g. a rebased feature branch against `main` with a clean working tree, run
+`:Sidecar review main` (or any hash, tag, or branch). The checklist and the inline diffs then compare with that commit:
+every change since it, committed or not. Marking a file reviewed never stages it, and each base commit keeps its own
+marks. `:Sidecar review pick` lets you choose the commit instead from the newest commits, newest first, marked like
+lazygit (`●` not pushed, `↑` pushed, `✓` in main), with the merge-base with the main branch labelled. A plain
+`:Sidecar review` with nothing uncommitted offers the same choice.
+
 sidecar never creates key mappings. A suggested set:
 
 ```lua
@@ -87,6 +94,8 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 | Command                     | Mapping                         | Description                                                    |
 | --------------------------- | ------------------------------- | -------------------------------------------------------------- |
 | `:Sidecar review`           |                                 | List changed files, open the first, and show diffs on enter.   |
+| `:Sidecar review {rev}`     |                                 | Review every change since a commit, e.g. `main`. Never stages. |
+| `:Sidecar review pick`      |                                 | Pick the commit to review against from the newest commits.     |
 | `:Sidecar next`             | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
 | `:Sidecar prev`             | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
 | `:Sidecar checklist`        | `<Plug>(SidecarChecklist)`      | Show or hide the checklist (show again after a picker closed). |
@@ -122,7 +131,7 @@ Please address these review comments:
 
 ### Statusline
 
-`require("sidecar").status()` returns `{ reviewed, total, current }` while a review is running and `nil` otherwise, so
+`require("sidecar").status()` returns `{ reviewed, total, current, base }` while a review is running and `nil` otherwise, so
 your statusline can show that you are in review mode. For example, a lualine component that shows `󰈈 1/4 ✓` (`✓` or
 `—` is the current file's mark):
 

@@ -95,13 +95,16 @@ M.VIEW = {
             return entry.reviewed
         end, entries)
 
-        local title = {
-            { "Sidecar review", "SidecarSidebarTitle" },
-            {
-                string.format("  ✓ %d/%d", reviewed, #entries),
-                reviewed == #entries and "SidecarChecklistReviewed" or "SidecarChecklistStatus",
-            },
-        }
+        local title = { { "Sidecar review", "SidecarSidebarTitle" } }
+
+        if checklist.base() then
+            table.insert(title, { " vs " .. checklist.base_label(), "SidecarChecklistStatus" })
+        end
+
+        table.insert(title, {
+            string.format("  ✓ %d/%d", reviewed, #entries),
+            reviewed == #entries and "SidecarChecklistReviewed" or "SidecarChecklistStatus",
+        })
 
         local summary = _get_summary(entries)
 
@@ -118,7 +121,9 @@ M.VIEW = {
             vim.list_extend(chunks, { mark, { " " } })
         end
 
-        vim.list_extend(chunks, { { _STATUS[entry.status] or "  ", _STAGE_HIGHLIGHTS[entry.stage] }, { " " } })
+        -- Against a base commit the index does not matter, so the letters show no stage color.
+        local stage_highlight = checklist.base() and "SidecarChecklistStatus" or _STAGE_HIGHLIGHTS[entry.stage]
+        vim.list_extend(chunks, { { _STATUS[entry.status] or "  ", stage_highlight }, { " " } })
 
         local icon = sidebar.icon(name, false)
 

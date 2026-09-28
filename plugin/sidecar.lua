@@ -69,9 +69,40 @@ end
 
 ---@type table<string, sidecar.Subcommand>
 local _SUBCOMMANDS = {
-    review = _without_arguments("review", function()
-        require("sidecar").review()
-    end),
+    review = {
+        run = function(arguments)
+            if #arguments > 1 then
+                vim.notify(
+                    string.format('Sidecar review: Unexpected argument "%s".', arguments[2]),
+                    vim.log.levels.ERROR
+                )
+
+                return
+            end
+
+            if arguments[1] == "pick" then
+                require("sidecar").review_pick()
+            else
+                require("sidecar").review(arguments[1])
+            end
+        end,
+        complete = function(prefix)
+            local candidates = { "pick" }
+            -- Only ask git while completing. Outside a repository there are just no branches to offer.
+            local result = vim.system(
+                { "git", "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes", "refs/tags" },
+                { text = true }
+            ):wait()
+
+            if result.code == 0 then
+                vim.list_extend(candidates, vim.split(result.stdout or "", "\n", { trimempty = true }))
+            end
+
+            return vim.tbl_filter(function(word)
+                return vim.startswith(word, prefix)
+            end, candidates)
+        end,
+    },
     next = _without_arguments("next", function()
         require("sidecar").next()
     end),

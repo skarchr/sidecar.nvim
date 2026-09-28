@@ -23,6 +23,9 @@ local function _link_groups()
     vim.api.nvim_set_hl(0, "SidecarSidebarStaged", { link = "Added", default = true })
     vim.api.nvim_set_hl(0, "SidecarSidebarPartlyStaged", { link = "WarningMsg", default = true })
     vim.api.nvim_set_hl(0, "SidecarSidebarUnstaged", { link = "Removed", default = true })
+    vim.api.nvim_set_hl(0, "SidecarCommitLocal", { link = "Removed", default = true })
+    vim.api.nvim_set_hl(0, "SidecarCommitPushed", { link = "WarningMsg", default = true })
+    vim.api.nvim_set_hl(0, "SidecarCommitMain", { link = "Added", default = true })
 
     -- A link cannot add italics, so copy the colors of `Comment` instead.
     local comment = vim.api.nvim_get_hl(0, { name = "Comment", link = false })

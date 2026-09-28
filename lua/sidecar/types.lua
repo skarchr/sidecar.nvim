@@ -204,7 +204,7 @@
 ---| "unstaged" # No change is in the index, or the file is untracked.
 
 ---@class sidecar.ChangedFile
----    One file reported by `git status`.
+---    One file reported by `git status`, or by `git diff` against a review base.
 ---@field path string
 ---    The path relative to the repository root.
 ---@field status sidecar.FileStatus
@@ -238,6 +238,22 @@
 ---@field hunks integer
 ---    How many hunks the file has.
 
+---@alias sidecar.CommitState
+---| "local" # Not pushed to the upstream of the current branch.
+---| "pushed" # Pushed, but not in the main branch.
+---| "main" # In the main branch.
+
+---@class sidecar.Commit
+---    One commit offered by the review base selector.
+---@field hash string
+---    The full hash.
+---@field short string
+---    The abbreviated hash.
+---@field subject string
+---    The first line of the commit message.
+---@field state sidecar.CommitState
+---    Whether the commit is pushed and merged.
+
 ---@class sidecar.ReviewStatus
 ---    The progress of a running review, from `require("sidecar").status()`.
 ---@field reviewed integer
@@ -246,6 +262,8 @@
 ---    How many files are in the checklist.
 ---@field current boolean?
 ---    Whether the buffer's file is reviewed, or nil if it is not in the checklist.
+---@field base string?
+---    The abbreviated hash of the commit the review compares with, or nil when it compares with HEAD.
 
 ---@class sidecar.CommentRange
 ---    The code a comment points at. All values are 1-based.
