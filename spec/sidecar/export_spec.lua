@@ -16,6 +16,16 @@ local function _add_comment(range, lines)
     vim.cmd.write()
 end
 
+--- Write the review summary through the public API.
+---
+---@param lines string[] The summary text.
+local function _add_summary(lines)
+    require("sidecar").summary()
+    vim.cmd.stopinsert()
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+    vim.cmd.write()
+end
+
 describe("export", function()
     local root
     local messages
@@ -98,6 +108,79 @@ describe("export", function()
 
         require("sidecar").export("review")
         assert.equal("Fix:", vim.split(vim.fn.getreg("a"), "\n")[1])
+    end)
+
+    it("puts the summary first and uses the review header after the review ended", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
+        _add_summary({ "Looks good.", "", "One question." })
+
+        vim.cmd("Sidecar export")
+
+        local expected = {
+            "Looks good.",
+            "",
+            "One question.",
+            "",
+            "Please address these review comments:",
+            "",
+            "1. a.lua:1",
+            "   Why 1?",
+        }
+        assert.equal(table.concat(expected, "\n") .. "\n", vim.fn.getreg("a"))
+        assert.matches("Exported 1 comments from 1 files with a summary as review", messages[#messages].message)
+    end)
+
+    it("exports a summary without comments and without a header", function()
+        _add_summary({ "Ship it." })
+
+        require("sidecar").export("notes")
+
+        assert.equal("Ship it.\n", vim.fn.getreg("a"))
+        assert.same({ "Ship it." }, vim.fn.readfile(root .. "/.git/sidecar/review.md"))
+    end)
+
+    it("warns when there is neither a summary nor a comment", function()
+        require("sidecar").export()
+
+        assert.same(
+            { message = "Sidecar: There are no comments to export.", level = vim.log.levels.WARN },
+            messages[#messages]
+        )
+    end)
+
+    it("asks for the summary before a review export when summary_prompt is export", function()
+        vim.g.sidecar_configuration = { export = { register = "a" }, comment = { summary_prompt = "export" } }
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
+
+        require("sidecar").export("review")
+
+        assert.equal("", vim.fn.getreg("a"))
+        assert.equal("editor", vim.api.nvim_win_get_config(0).relative)
+        vim.cmd.stopinsert()
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Overall fine." })
+        vim.cmd.write()
+
+        assert.equal("Overall fine.", vim.split(vim.fn.getreg("a"), "\n")[1])
+
+        require("sidecar").export("review")
+        vim.api.nvim_feedkeys("q", "x", false)
+
+        assert.equal("Overall fine.", vim.split(vim.fn.getreg("a"), "\n")[1])
+        assert.equal(2, #vim.tbl_filter(function(message)
+            return message.message:match("^Sidecar: Exported") ~= nil
+        end, messages))
+    end)
+
+    it("exports notes right away when summary_prompt is export", function()
+        vim.g.sidecar_configuration = { export = { register = "a" }, comment = { summary_prompt = "export" } }
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
+
+        require("sidecar").export()
+
+        assert.equal("Notes on things to improve:", vim.split(vim.fn.getreg("a"), "\n")[1])
     end)
 
     it("reports an unknown lens", function()

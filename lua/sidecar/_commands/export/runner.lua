@@ -8,8 +8,9 @@ local M = {}
 local _FILE = "review.md"
 
 ---@class sidecar._ExportOptions
----@field header string The first line of the text.
+---@field header string The line above the numbered comments.
 ---@field include_snippet boolean Add the commented code to each comment.
+---@field summary string? The overall review comment, placed first.
 
 --- Describe where a comment points, e.g. `lua/foo.lua:10-14 (col 5)`.
 ---
@@ -29,14 +30,26 @@ local function _format_location(comment)
     return location
 end
 
---- Format comments as a numbered markdown list.
+--- Format the summary, followed by the comments as a numbered markdown list.
 ---
 ---@param comments sidecar.Comment[] The comments, already sorted.
 ---@param options sidecar._ExportOptions How to format them.
 ---@param read_lines fun(path: string): string[]? Returns the current lines of a file.
 ---@return string[] # The lines of the text.
 function M.format(comments, options, read_lines)
-    local output = { options.header, "" }
+    local output = {}
+
+    if options.summary then
+        vim.list_extend(output, vim.split(options.summary, "\n", { plain = true }))
+
+        if not vim.tbl_isempty(comments) then
+            table.insert(output, "")
+        end
+    end
+
+    if not vim.tbl_isempty(comments) then
+        vim.list_extend(output, { options.header, "" })
+    end
 
     for number, comment in ipairs(comments) do
         local prefix = string.format("%d. ", number)
@@ -69,36 +82,24 @@ function M.format(comments, options, read_lines)
     return output
 end
 
---- Copy all comments to the configured register and to `<git-dir>/sidecar/review.md`.
+--- Copy the summary and the comments to the configured register and to `<git-dir>/sidecar/review.md`.
 ---
----@param lens sidecar.ExportLens? Which header to use. Defaults to `"review"` while a review
----    session is running and `"notes"` otherwise.
-function M.export(lens)
-    lens = lens or (require("sidecar._commands.review.runner").is_active() and "review" or "notes")
-
-    if lens ~= "review" and lens ~= "notes" then
-        vim.notify(
-            string.format('Sidecar export: Unknown lens "%s". Expected "review" or "notes".', tostring(lens)),
-            vim.log.levels.ERROR
-        )
-
-        return
-    end
-
-    local root, comments = comments_runner.all()
+---@param lens sidecar.ExportLens Which header to use.
+local function _export(lens)
+    local root, comments, summary = comments_runner.all()
 
     if not root then
         return
     end
 
-    if vim.tbl_isempty(comments) then
+    if vim.tbl_isempty(comments) and not summary then
         vim.notify("Sidecar: There are no comments to export.", vim.log.levels.WARN)
 
         return
     end
 
     local settings = require("sidecar._core.configuration").DATA.export
-    local options = { header = settings.header[lens], include_snippet = settings.include_snippet }
+    local options = { header = settings.header[lens], include_snippet = settings.include_snippet, summary = summary }
     local lines = M.format(comments, options, function(path)
         return comments_runner.read_lines(root, path)
     end)
@@ -127,15 +128,52 @@ function M.export(lens)
 
     vim.notify(
         string.format(
-            'Sidecar: Exported %d comments from %d files as %s to register %s and "%s".',
+            'Sidecar: Exported %d comments from %d files%s as %s to register %s and "%s".',
             #comments,
             vim.tbl_count(files),
+            summary and " with a summary" or "",
             lens,
             register,
             path
         ),
         vim.log.levels.INFO
     )
+end
+
+--- Copy the summary and all comments to the configured register and to `<git-dir>/sidecar/review.md`.
+---
+--- With `comment.summary_prompt = "export"`, a review export first opens the summary editor.
+---
+---@param lens sidecar.ExportLens? Which header to use. Defaults to `"review"` while a review
+---    session is running or when a summary is saved, and `"notes"` otherwise.
+function M.export(lens)
+    if lens and lens ~= "review" and lens ~= "notes" then
+        vim.notify(
+            string.format('Sidecar export: Unknown lens "%s". Expected "review" or "notes".', tostring(lens)),
+            vim.log.levels.ERROR
+        )
+
+        return
+    end
+
+    local root, _, summary = comments_runner.all()
+
+    if not root then
+        return
+    end
+
+    local resolved = lens
+        or ((require("sidecar._commands.review.runner").is_active() or summary) and "review" or "notes")
+
+    if resolved == "review" and require("sidecar._core.configuration").DATA.comment.summary_prompt == "export" then
+        comments_runner.summary(function()
+            _export(resolved)
+        end)
+
+        return
+    end
+
+    _export(resolved)
 end
 
 return M

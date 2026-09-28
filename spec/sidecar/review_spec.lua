@@ -6,6 +6,7 @@ local diff = require("sidecar._commands.diff.runner")
 local repo = require("helpers.repo")
 
 local _ORIGINAL_NOTIFY = vim.notify
+local _ORIGINAL_SELECT = vim.ui.select
 
 --- Get the current file relative to the repository root.
 ---
@@ -32,6 +33,7 @@ describe("review session", function()
     after_each(function()
         pcall(require("sidecar").done)
         vim.notify = _ORIGINAL_NOTIFY
+        vim.ui.select = _ORIGINAL_SELECT
         repo.remove(root)
     end)
 
@@ -166,6 +168,60 @@ describe("review session", function()
         assert.same({}, vim.api.nvim_buf_get_extmarks(bufnr, diff.NAMESPACE, 0, -1, {}))
         vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
         assert.is_false(diff.is_enabled(vim.api.nvim_get_current_buf()))
+    end)
+
+    it("offers to write the review summary after the review ends", function()
+        local question = nil
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(items, options, on_choice)
+            assert.same({ "Yes", "No" }, items)
+            question = options.prompt
+            on_choice("Yes", 1)
+        end
+        require("sidecar").review()
+
+        require("sidecar").done()
+
+        assert.equal("Write a review summary?", question)
+        assert.is_nil(require("sidecar").status())
+        assert.matches("^sidecar://comment/", vim.api.nvim_buf_get_name(0))
+        vim.cmd.stopinsert()
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Done." })
+        vim.cmd.write()
+        require("sidecar").review()
+
+        require("sidecar").done()
+
+        assert.equal("Edit the review summary?", question)
+        assert.same({ "Done." }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+    end)
+
+    it("does not open the summary editor when the answer is No", function()
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(_, _, on_choice)
+            on_choice("No", 2)
+        end
+        require("sidecar").review()
+
+        require("sidecar").done()
+
+        assert.is_nil(vim.api.nvim_buf_get_name(0):match("^sidecar://comment/"))
+    end)
+
+    it("does not offer the summary when summary_prompt is never", function()
+        configuration.reset()
+        vim.g.sidecar_configuration = { checklist = { provider = "quickfix" }, comment = { summary_prompt = "never" } }
+        local asked = false
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function()
+            asked = true
+        end
+        require("sidecar").review()
+
+        require("sidecar").done()
+
+        assert.is_false(asked)
+        assert.is_nil(require("sidecar").status())
     end)
 
     describe("status", function()

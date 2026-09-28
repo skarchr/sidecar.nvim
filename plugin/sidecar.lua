@@ -108,6 +108,9 @@ local _SUBCOMMANDS = {
         delete = function()
             require("sidecar").delete_comment()
         end,
+        summary = function()
+            require("sidecar").summary()
+        end,
     }),
     comments = _with_choices("comments", function()
         require("sidecar").list_comments()
@@ -202,13 +205,17 @@ vim.keymap.set("n", "<Plug>(SidecarCommentDelete)", function()
     require("sidecar").delete_comment()
 end, { desc = "Sidecar: Delete the comment on the cursor line." })
 
+vim.keymap.set("n", "<Plug>(SidecarSummary)", function()
+    require("sidecar").summary()
+end, { desc = "Sidecar: Write or edit the overall review summary." })
+
 vim.keymap.set("n", "<Plug>(SidecarComments)", function()
     require("sidecar").list_comments()
 end, { desc = "Sidecar: Show or hide every review comment." })
 
 vim.keymap.set("n", "<Plug>(SidecarExport)", function()
     require("sidecar").export()
-end, { desc = "Sidecar: Copy all comments for the agent." })
+end, { desc = "Sidecar: Copy the summary and all comments for the agent." })
 
 -- Draw saved comments when a file opens. Stay cheap: only load the plugin
 -- when the repository actually has sidecar comments.

@@ -17,8 +17,16 @@
 ---    The user settings merged over the defaults, so every field is set.
 ---@field checklist sidecar.ResolvedConfigurationChecklist
 ---@field diff { debounce_ms: integer }
----@field comment { border: string | string[], width: integer, height: integer, sign: string | false }
+---@field comment sidecar.ResolvedConfigurationComment
 ---@field export { header: { review: string, notes: string }, include_snippet: boolean, register: string }
+
+---@class sidecar.ResolvedConfigurationComment
+---@field border string | string[]
+---@field width integer
+---@field height integer
+---@field summary_height integer
+---@field sign string | false
+---@field summary_prompt sidecar.SummaryPrompt
 
 ---@class sidecar.ResolvedConfigurationChecklist
 ---@field provider sidecar.ListProvider
@@ -39,6 +47,11 @@
 ---| "dash" # `—`
 ---| "hunks" # The number of hunks, e.g. `4`.
 ---| "progress" # The reviewed hunks of all hunks, e.g. `2/4`.
+
+---@alias sidecar.SummaryPrompt
+---| "done" # Ask for a review summary when `:Sidecar done` ends the review.
+---| "export" # Open the summary editor before a review export.
+---| "never" # Never ask. Write the summary with `:Sidecar comment summary`.
 
 ---@alias sidecar.ExportLens
 ---| "review" # Feedback for an AI agent to act on.
@@ -155,12 +168,16 @@
 ---    The maximum width of the comment editor window.
 ---@field height integer?
 ---    The height of the comment editor window.
+---@field summary_height integer?
+---    The height of the review summary editor window, capped to fit the screen.
 ---@field sign (string | false)?
 ---    The sign shown in the sign column next to each comment (1 or 2 cells). `false` hides it.
+---@field summary_prompt sidecar.SummaryPrompt?
+---    When to ask for the overall review summary.
 
 ---@class sidecar.ConfigurationExport
 ---@field header sidecar.ConfigurationExportHeader?
----    The first line of the exported text, per lens.
+---    The line above the numbered comments, per lens.
 ---@field include_snippet boolean?
 ---    Add the commented code lines to each exported comment.
 ---@field register string?
@@ -168,9 +185,9 @@
 
 ---@class sidecar.ConfigurationExportHeader
 ---@field review string?
----    The first line when exporting during a review session, or with the `review` lens.
+---    The header when exporting during a review session, with a summary, or with the `review` lens.
 ---@field notes string?
----    The first line when exporting outside a review session, or with the `notes` lens.
+---    The header when exporting outside a review session without a summary, or with the `notes` lens.
 
 ---@class sidecar.Subcommand
 ---    One `:Sidecar {name}` entry.

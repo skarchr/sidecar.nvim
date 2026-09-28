@@ -5,7 +5,7 @@ local configuration = require("sidecar._core.configuration")
 local repo = require("helpers.repo")
 
 local _ORIGINAL_NOTIFY = vim.notify
-local _ORIGINAL_CONFIRM = vim.fn.confirm
+local _ORIGINAL_SELECT = vim.ui.select
 
 --- Get the virtual lines of the comments drawn in a buffer.
 ---
@@ -93,6 +93,16 @@ local function _get_saved(root)
     return vim.json.decode(table.concat(vim.fn.readfile(path), "\n")).comments
 end
 
+--- Read the saved summary of the repository.
+---
+---@param root string The repository root.
+---@return string? # The summary.
+local function _get_saved_summary(root)
+    local path = root .. "/.git/sidecar/comments.json"
+
+    return vim.json.decode(table.concat(vim.fn.readfile(path), "\n")).summary
+end
+
 --- Type `lines` into the open comment editor and save.
 ---
 ---@param lines string[] The comment text.
@@ -120,7 +130,7 @@ describe("comments", function()
 
     after_each(function()
         vim.notify = _ORIGINAL_NOTIFY
-        vim.fn.confirm = _ORIGINAL_CONFIRM
+        vim.ui.select = _ORIGINAL_SELECT
         repo.remove(root)
     end)
 
@@ -370,13 +380,16 @@ describe("comments", function()
     it("clears every comment after confirmation", function()
         require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
         _type_and_save({ "One." })
+        local items = nil
         ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
-        vim.fn.confirm = function()
-            return 1
+        vim.ui.select = function(choices, _, on_choice)
+            items = choices
+            on_choice("Yes", 2)
         end
 
         vim.cmd("Sidecar comments clear")
 
+        assert.same({ "No", "Yes" }, items)
         assert.same({}, _get_saved(root))
         assert.same({}, _get_drawn(0))
     end)
@@ -385,13 +398,108 @@ describe("comments", function()
         require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
         _type_and_save({ "One." })
         ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
-        vim.fn.confirm = function()
-            return 2
+        vim.ui.select = function(_, _, on_choice)
+            on_choice("No", 1)
         end
 
         require("sidecar").clear_comments()
 
         assert.equal(1, #_get_saved(root))
+    end)
+
+    it("keeps comments when the question is cancelled", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "One." })
+
+        require("sidecar").clear_comments()
+
+        assert.equal(1, #_get_saved(root))
+    end)
+
+    it("writes the summary in an editor in the middle of the screen", function()
+        vim.cmd("Sidecar comment summary")
+
+        assert.equal("editor", vim.api.nvim_win_get_config(0).relative)
+        _type_and_save({ "Looks good overall.", "", "Error handling is inconsistent." })
+
+        assert.equal("Looks good overall.\n\nError handling is inconsistent.", _get_saved_summary(root))
+        assert.same({}, _get_saved(root))
+    end)
+
+    it("opens the summary editor with the summary height, capped to fit the screen", function()
+        configuration.reset()
+        vim.g.sidecar_configuration = { comment = { summary_height = 12 } }
+
+        require("sidecar").summary()
+
+        assert.equal(12, vim.api.nvim_win_get_height(0))
+        vim.cmd.stopinsert()
+        vim.cmd.close()
+        configuration.reset()
+        vim.g.sidecar_configuration = { comment = { summary_height = 1000 } }
+
+        require("sidecar").summary()
+
+        assert.equal(vim.o.lines - 4, vim.api.nvim_win_get_height(0))
+    end)
+
+    it("edits the saved summary and deletes it when saved empty", function()
+        require("sidecar").summary()
+        _type_and_save({ "First." })
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarSummary)"), "x", false)
+
+        assert.same({ "First." }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+        _type_and_save({ "" })
+        assert.is_nil(_get_saved_summary(root))
+    end)
+
+    it("keeps the summary when the editor is cancelled", function()
+        require("sidecar").summary()
+        _type_and_save({ "Keep me." })
+        require("sidecar").summary()
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Changed." })
+
+        vim.api.nvim_feedkeys("q", "x", false)
+
+        assert.matches("^" .. vim.pesc(root), vim.api.nvim_buf_get_name(0))
+        assert.equal("Keep me.", _get_saved_summary(root))
+    end)
+
+    it("clears the summary with the comments", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "One." })
+        require("sidecar").summary()
+        _type_and_save({ "Summary." })
+        local question = nil
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(_, options, on_choice)
+            question = options.prompt
+            on_choice("Yes", 2)
+        end
+
+        require("sidecar").clear_comments()
+
+        assert.equal("Delete all 1 sidecar comments and the summary?", question)
+        assert.same({}, _get_saved(root))
+        assert.is_nil(_get_saved_summary(root))
+    end)
+
+    it("clears a summary when there are no comments", function()
+        require("sidecar").summary()
+        _type_and_save({ "Summary." })
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(_, _, on_choice)
+            on_choice("Yes", 2)
+        end
+
+        require("sidecar").clear_comments()
+
+        assert.is_nil(_get_saved_summary(root))
+        assert.same(
+            { message = "Sidecar: Deleted 0 comments and the summary.", level = vim.log.levels.INFO },
+            messages[#messages]
+        )
     end)
 
     it("reports buffers that are not files", function()

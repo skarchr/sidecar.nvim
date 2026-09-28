@@ -207,7 +207,7 @@ function M.show()
     checklist.show()
 end
 
---- End the review session and hide every inline diff.
+--- End the review session and hide every inline diff. Then offer to write the review summary.
 function M.done()
     if not _require_session() then
         return
@@ -224,6 +224,26 @@ function M.done()
 
     vim.cmd.redrawstatus({ bang = true })
     vim.notify("Sidecar: Review ended.", vim.log.levels.INFO)
+
+    if require("sidecar._core.configuration").DATA.comment.summary_prompt ~= "done" then
+        return
+    end
+
+    local comments = require("sidecar._commands.comment.runner")
+    local root, _, summary = comments.all()
+
+    if not root then
+        return
+    end
+
+    -- vim.ui.select instead of confirm(): pickers like snacks draw it with a proper cursor.
+    vim.ui.select({ "Yes", "No" }, {
+        prompt = summary and "Edit the review summary?" or "Write a review summary?",
+    }, function(choice)
+        if choice == "Yes" then
+            comments.summary()
+        end
+    end)
 end
 
 --- Check whether a review session is running.

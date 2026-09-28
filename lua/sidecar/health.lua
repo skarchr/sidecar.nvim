@@ -3,6 +3,7 @@
 local M = {}
 
 local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
+local _SUMMARY_PROMPTS = { done = true, export = true, never = true }
 local _SIDEBAR_KEYS = { "down", "up", "open", "collapse", "toggle_reviewed", "refresh", "close" }
 
 --- Check that `value` is a whole number of at least `minimum`.
@@ -111,10 +112,18 @@ function M.get_issues(data)
         add("comment.height", data.comment.height, "an integer >= 1")
     end
 
+    if not _is_integer_at_least(data.comment.summary_height, 1) then
+        add("comment.summary_height", data.comment.summary_height, "an integer >= 1")
+    end
+
     local sign = data.comment.sign
 
     if sign ~= false and (type(sign) ~= "string" or not vim.list_contains({ 1, 2 }, vim.fn.strdisplaywidth(sign))) then
         add("comment.sign", sign, "false or a string 1 or 2 cells wide")
+    end
+
+    if not _SUMMARY_PROMPTS[data.comment.summary_prompt] then
+        add("comment.summary_prompt", data.comment.summary_prompt, '"done", "export", or "never"')
     end
 
     local header = data.export.header

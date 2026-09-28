@@ -4,11 +4,17 @@ local M = {}
 
 local _COUNTER = 0
 
+local _TITLE = " Sidecar comment (:w save, q cancel) "
+
 ---@class sidecar._EditorOptions
----@field window integer The window that shows the commented code.
----@field row integer The 0-based buffer row to open the editor under.
+---@field window integer? The window that shows the commented code. Without it, the editor opens
+---    in the middle of the screen.
+---@field row integer? The 0-based buffer row to open the editor under. Required with `window`.
 ---@field lines string[] The initial text.
+---@field title string? The title of the editor window.
+---@field height integer? The height of the editor window. Defaults to `comment.height`.
 ---@field on_save fun(body: string): nil Called with the text when the user saves.
+---@field on_close fun(saved: boolean)? Called once when the editor closes, after `on_save` if the user saved.
 
 --- Remove empty lines from the end of `lines`.
 ---
@@ -54,20 +60,51 @@ function M.open(options)
     vim.bo[bufnr].filetype = "markdown"
     vim.bo[bufnr].modified = false
 
-    local window = vim.api.nvim_open_win(bufnr, true, {
-        relative = "win",
-        win = options.window,
-        bufpos = { options.row, 0 },
-        row = 1,
-        col = 0,
-        width = M.get_width(options.window),
-        height = settings.height,
+    local height = options.height or settings.height
+
+    ---@type vim.api.keyset.win_config
+    local config = {
+        height = height,
         border = settings.border,
         style = "minimal",
-        title = " Sidecar comment (:w save, q cancel) ",
+        title = options.title or _TITLE,
         title_pos = "left",
-    })
+    }
+
+    if options.window then
+        config.relative = "win"
+        config.win = options.window
+        config.bufpos = { assert(options.row, "row is required with window"), 0 }
+        config.row = 1
+        config.col = 0
+        config.width = M.get_width(options.window)
+    else
+        -- The border takes one cell on each side.
+        config.relative = "editor"
+        config.width = math.max(math.min(settings.width, vim.o.columns - 4), 20)
+        config.height = math.max(math.min(height, vim.o.lines - 4), 1)
+        config.row = math.max(math.floor((vim.o.lines - config.height - 2) / 2), 0)
+        config.col = math.max(math.floor((vim.o.columns - config.width - 2) / 2), 0)
+    end
+
+    local window = vim.api.nvim_open_win(bufnr, true, config)
     vim.wo[window].wrap = true
+
+    local saving = false
+    local closed = false
+
+    ---@param saved boolean True if the user saved.
+    local function report_closed(saved)
+        if closed then
+            return
+        end
+
+        closed = true
+
+        if options.on_close then
+            options.on_close(saved)
+        end
+    end
 
     local function close()
         if vim.api.nvim_win_is_valid(window) then
@@ -79,14 +116,28 @@ function M.open(options)
         local body = _join(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false))
         vim.bo[bufnr].modified = false
         vim.cmd.stopinsert()
+        saving = true
         close()
         options.on_save(body)
+        report_closed(true)
     end
 
     vim.api.nvim_create_autocmd("BufWriteCmd", {
         buffer = bufnr,
         desc = "Sidecar: Save the comment.",
         callback = save,
+    })
+
+    -- Closing the window in any way wipes the buffer (bufhidden=wipe).
+    vim.api.nvim_create_autocmd("BufWipeout", {
+        buffer = bufnr,
+        once = true,
+        desc = "Sidecar: Report that the comment editor closed.",
+        callback = function()
+            if not saving then
+                report_closed(false)
+            end
+        end,
     })
 
     vim.keymap.set({ "n", "i" }, "<C-s>", save, { buffer = bufnr, desc = "Sidecar: Save the comment." })

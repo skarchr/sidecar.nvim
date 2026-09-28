@@ -187,6 +187,26 @@ describe("health", function()
         )
     end)
 
+    it("reports a summary height below 1", function()
+        assert.same(
+            { "comment.summary_height: expected an integer >= 1, got 0." },
+            get_issues({ comment = { summary_height = 0 } })
+        )
+    end)
+
+    it("accepts every summary prompt", function()
+        for _, prompt in ipairs({ "done", "export", "never" }) do
+            assert.same({}, get_issues({ comment = { summary_prompt = prompt } }))
+        end
+    end)
+
+    it("reports an unknown summary prompt", function()
+        assert.same(
+            { 'comment.summary_prompt: expected "done", "export", or "never", got "always".' },
+            get_issues({ comment = { summary_prompt = "always" } })
+        )
+    end)
+
     it("accepts a two-cell sign and a disabled sign", function()
         assert.same({}, get_issues({ comment = { sign = "C>" } }))
         assert.same({}, get_issues({ comment = { sign = false } }))

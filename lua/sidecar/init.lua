@@ -99,7 +99,7 @@ function M.list_comments()
     require("sidecar._commands.comment.runner").list()
 end
 
---- Delete every comment of the current repository, after asking for confirmation.
+--- Delete every comment and the summary of the current repository, after asking for confirmation.
 function M.clear_comments()
     _initialize()
     require("sidecar._commands.comment.runner").clear()
@@ -113,10 +113,18 @@ function M.refresh_comments(bufnr)
     require("sidecar._commands.comment.runner").render(bufnr or vim.api.nvim_get_current_buf())
 end
 
---- Copy all comments to a register and to `<git-dir>/sidecar/review.md`.
+--- Write the overall review summary, or edit the one already saved. Saving it empty deletes it.
+---
+--- The summary is not tied to any code. It comes first in the exported text.
+function M.summary()
+    _initialize()
+    require("sidecar._commands.comment.runner").summary()
+end
+
+--- Copy the summary and all comments to a register and to `<git-dir>/sidecar/review.md`.
 ---
 ---@param lens sidecar.ExportLens? Which header to use. Defaults to `"review"` while a review
----    session is running and `"notes"` otherwise.
+---    session is running or when a summary is saved, and `"notes"` otherwise.
 function M.export(lens)
     _initialize()
     require("sidecar._commands.export.runner").export(lens)

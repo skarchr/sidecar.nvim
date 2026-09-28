@@ -13,3 +13,10 @@ package.path = table.concat({
 }, ";")
 
 vim.cmd("runtime plugin/sidecar.lua")
+
+-- The default vim.ui.select waits for typed input, which blocks headless tests. Cancel every
+-- question, as if the user pressed `q`. Specs that test a question replace this and restore it.
+---@diagnostic disable-next-line: duplicate-set-field
+vim.ui.select = function(_, _, on_choice)
+    on_choice(nil, nil)
+end

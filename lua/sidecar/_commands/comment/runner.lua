@@ -16,6 +16,7 @@ local _FILE = "comments.json"
 ---@class sidecar._CommentData
 ---@field next_id integer The id of the next new comment.
 ---@field comments sidecar.Comment[] Every comment of the repository.
+---@field summary string? The overall review comment, not tied to any code.
 
 ---@class sidecar._CommentMarks
 ---@field anchor integer The extmark that tracks the commented lines.
@@ -51,7 +52,7 @@ local function _load(root)
         return nil, message
     end
 
-    return { next_id = data.next_id or 1, comments = data.comments or {} }, nil
+    return { next_id = data.next_id or 1, comments = data.comments or {}, summary = data.summary }, nil
 end
 
 --- Copy the current extmark positions of loaded buffers into `data`, so edits
@@ -642,6 +643,7 @@ end
 ---
 ---@return string? # The repository root, or nil on error (already reported).
 ---@return sidecar.Comment[] # The comments.
+---@return string? # The overall review summary, if one is saved.
 function M.all()
     local root, message = git.root(vim.fn.getcwd())
 
@@ -669,7 +671,41 @@ function M.all()
         return left.col < right.col
     end)
 
-    return root, data.comments
+    return root, data.comments, data.summary
+end
+
+--- Write the overall review summary of the repository of the current directory, or edit the
+--- one already saved. Saving an empty summary deletes it.
+---
+---@param on_close fun(saved: boolean)? Called once when the editor closes, after saving if the user saved.
+function M.summary(on_close)
+    local root, _, summary = M.all()
+
+    if not root then
+        return
+    end
+
+    editor.open({
+        lines = summary and vim.split(summary, "\n", { plain = true }) or {},
+        title = " Sidecar review summary (:w save, q cancel) ",
+        height = require("sidecar._core.configuration").DATA.comment.summary_height,
+        on_save = function(body)
+            -- Read again: comments may have changed while the editor was open.
+            local latest = _load_synced(root)
+
+            if not latest then
+                return
+            end
+
+            latest.summary = body ~= "" and body or nil
+            _save(root, latest)
+        end,
+        on_close = on_close,
+    })
+
+    if not summary then
+        vim.cmd.startinsert()
+    end
 end
 
 --- Preview a comment in the snacks picker, with the comments of its file drawn.
@@ -749,41 +785,55 @@ function M.list()
     })
 end
 
---- Delete every comment of the repository of the current directory, after asking.
+--- Delete every comment and the summary of the repository of the current directory, after asking.
 function M.clear()
-    local root, comments = M.all()
+    local root, comments, summary = M.all()
 
     if not root then
         return
     end
 
-    if vim.tbl_isempty(comments) then
+    if vim.tbl_isempty(comments) and not summary then
         vim.notify("Sidecar: There are no comments.", vim.log.levels.WARN)
 
         return
     end
 
-    local question = string.format("Delete all %d sidecar comments?", #comments)
+    local question = string.format("Delete all %d sidecar comments%s?", #comments, summary and " and the summary" or "")
 
-    if vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then
-        return
-    end
-
-    local data = assert(_load_synced(root))
-    data.comments = {}
-
-    if not _save(root, data) then
-        return
-    end
-
-    for bufnr, tracked in pairs(_BUFFERS) do
-        if tracked.root == root and vim.api.nvim_buf_is_valid(bufnr) then
-            vim.api.nvim_buf_clear_namespace(bufnr, M.NAMESPACE, 0, -1)
-            tracked.marks = {}
+    -- "No" comes first: pickers preselect the first item, so a reflexive <CR> keeps the comments.
+    vim.ui.select({ "No", "Yes" }, { prompt = question }, function(choice)
+        if choice ~= "Yes" then
+            return
         end
-    end
 
-    vim.notify(string.format("Sidecar: Deleted %d comments.", #comments), vim.log.levels.INFO)
+        local data = _load_synced(root)
+
+        if not data then
+            return
+        end
+
+        local count = #data.comments
+        local had_summary = data.summary ~= nil
+        data.comments = {}
+        data.summary = nil
+
+        if not _save(root, data) then
+            return
+        end
+
+        for bufnr, tracked in pairs(_BUFFERS) do
+            if tracked.root == root and vim.api.nvim_buf_is_valid(bufnr) then
+                vim.api.nvim_buf_clear_namespace(bufnr, M.NAMESPACE, 0, -1)
+                tracked.marks = {}
+            end
+        end
+
+        vim.notify(
+            string.format("Sidecar: Deleted %d comments%s.", count, had_summary and " and the summary" or ""),
+            vim.log.levels.INFO
+        )
+    end)
 end
 
 return M

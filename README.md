@@ -77,6 +77,7 @@ vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
 vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
 vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
 vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
+vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
 vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
 vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 ```
@@ -89,21 +90,28 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 | `:Sidecar next`             | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
 | `:Sidecar prev`             | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
 | `:Sidecar checklist`        | `<Plug>(SidecarChecklist)`      | Show or hide the checklist (show again after a picker closed). |
-| `:Sidecar done`             |                                 | End the review and hide the diffs.                             |
+| `:Sidecar done`             |                                 | End the review, hide the diffs, and offer to write a summary.  |
 | `:Sidecar toggle`           | `<Plug>(SidecarToggleReviewed)` | Toggle the reviewed mark of a file.                            |
 | `:Sidecar diff`             | `<Plug>(SidecarToggleDiff)`     | Show or hide the inline diff of the current buffer.            |
 | `:[range]Sidecar comment`   | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
 | `:Sidecar comment delete`   | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
+| `:Sidecar comment summary`  | `<Plug>(SidecarSummary)`        | Write or edit the overall review summary.                      |
 | `:Sidecar comments`         | `<Plug>(SidecarComments)`       | Show or hide every comment (sidebar, quickfix, Trouble, ...).  |
-| `:Sidecar comments clear`   |                                 | Delete every comment (asks first).                             |
-| `:Sidecar export [lens]`    | `<Plug>(SidecarExport)`         | Copy all comments as agent feedback or as notes.               |
+| `:Sidecar comments clear`   |                                 | Delete every comment and the summary (asks first).             |
+| `:Sidecar export [lens]`    | `<Plug>(SidecarExport)`         | Copy the summary and all comments as agent feedback or notes.  |
 
-The export has two lenses. During a review session (`:Sidecar review`) it is feedback for the agent; otherwise it is
-your own notes on things to improve, headed `Notes on things to improve:`. Force one with `:Sidecar export review` or
-`:Sidecar export notes`, and change either heading with `export.header.review` / `export.header.notes`. A review export
-looks like this:
+The export has two lenses. During a review session (`:Sidecar review`), or when a summary is saved, it is feedback for
+the agent; otherwise it is your own notes on things to improve, headed `Notes on things to improve:`. Force one with
+`:Sidecar export review` or `:Sidecar export notes`, and change either heading with `export.header.review` /
+`export.header.notes`.
+
+The summary is one overall comment that is not tied to any code. `:Sidecar done` asks whether to write it (set
+`comment.summary_prompt` to `"export"` to be asked before a review export instead, or `"never"`), and
+`:Sidecar comment summary` writes or edits it any time. It comes first in the export. A review export looks like this:
 
 ```
+Looks good overall, but error handling is inconsistent.
+
 Please address these review comments:
 
 1. lua/foo.lua:10-14 (col 5)

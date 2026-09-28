@@ -31,7 +31,9 @@ M.DEFAULTS = {
         border = "rounded",
         width = 80,
         height = 6,
+        summary_height = 20,
         sign = "c",
+        summary_prompt = "done",
     },
     export = {
         header = {

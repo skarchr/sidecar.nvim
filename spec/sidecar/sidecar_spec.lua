@@ -51,6 +51,7 @@ describe(":Sidecar", function()
 
     it("completes subcommand arguments", function()
         assert.same({ "delete" }, vim.fn.getcompletion("Sidecar comment d", "cmdline"))
+        assert.same({ "summary" }, vim.fn.getcompletion("Sidecar comment s", "cmdline"))
         assert.same({ "clear" }, vim.fn.getcompletion("Sidecar comments ", "cmdline"))
         assert.same({ "notes" }, vim.fn.getcompletion("Sidecar export n", "cmdline"))
     end)
@@ -63,6 +64,7 @@ describe(":Sidecar", function()
             "SidecarToggleDiff",
             "SidecarComment",
             "SidecarCommentDelete",
+            "SidecarSummary",
             "SidecarExport",
         }) do
             assert.is_not.equal("", vim.fn.maparg(string.format("<Plug>(%s)", name), "n"), name)

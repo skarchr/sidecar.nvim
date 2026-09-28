@@ -41,8 +41,10 @@ WORKFLOW                                                    *sidecar-workflow*
 2. Press your |<Plug>(SidecarNext)| key when you are done with a file: it
    marks the file reviewed and opens the next unreviewed one.
 3. Comment on code with |<Plug>(SidecarComment)|, in normal or visual mode.
-4. Run |:Sidecar-export| and paste the result into the agent.
-5. Run |:Sidecar-done| to hide the diffs.
+4. Run |:Sidecar-done| to hide the diffs. It asks whether to write an overall
+   review summary (|:Sidecar-comment-summary|).
+5. Run |:Sidecar-export| and paste the result into the agent. The summary
+   comes first.
 
 A suggested set of mappings (sidecar never creates mappings for you):
 >lua
@@ -53,6 +55,7 @@ A suggested set of mappings (sidecar never creates mappings for you):
     vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
     vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
     vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
+    vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
     vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
     vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 <
@@ -105,7 +108,9 @@ Every option with its default:
             border = "rounded",
             width = 80,
             height = 6,
+            summary_height = 20,
             sign = "c",
+            summary_prompt = "done",
         },
         export = {
             header = {
@@ -321,6 +326,11 @@ comment.width ~
 comment.height ~
     The height of the comment editor.
 
+                                        *sidecar-config-comment.summary_height*
+comment.summary_height ~
+    The height of the review summary editor (|:Sidecar-comment-summary|). It
+    is capped to fit the screen. Longer text scrolls.
+
                                                   *sidecar-config-comment.sign*
 comment.sign ~
     The sign shown in the sign column on the line each comment is drawn
@@ -329,12 +339,23 @@ comment.sign ~
     Any 'statuscolumn' that shows extmark signs displays it, e.g. the one
     LazyVim sets up with snacks.nvim.
 
+                                        *sidecar-config-comment.summary_prompt*
+comment.summary_prompt ~
+    When to ask for the overall review summary (|:Sidecar-comment-summary|):
+
+    `"done"`    |:Sidecar-done| asks whether to write (or edit) it after the
+              review ends.
+    `"export"`  A `review` export (|:Sidecar-export|) first opens the summary
+              editor, and exports when you save or cancel it.
+    `"never"`   Never ask.
+
                                                  *sidecar-config-export.header*
 export.header ~
-    The first line of the exported text, one per lens (see |:Sidecar-export|):
+    The line above the numbered comments, one per lens (see |:Sidecar-export|):
 
-    `review`  Used while a review session (|:Sidecar-review|) is running.
-            The export is feedback for the agent to act on.
+    `review`  Used while a review session (|:Sidecar-review|) is running, or
+            when a summary is saved. The export is feedback for the agent
+            to act on.
     `notes`   Used otherwise. The export is your own list of things to
             improve, not addressed to anyone.
 
@@ -400,7 +421,9 @@ COMMANDS                                                    *sidecar-commands*
                                                                *:Sidecar-done*
 :Sidecar done
     End the review, hide every inline diff, and close the sidebar if it shows
-    the checklist.
+    the checklist. Then ask with |vim.ui.select()| whether to write the
+    review summary (|:Sidecar-comment-summary|). Turn the question off with
+    |sidecar-config-comment.summary_prompt|.
 
                                                              *:Sidecar-toggle*
 :Sidecar toggle
@@ -431,6 +454,13 @@ COMMANDS                                                    *sidecar-commands*
 :Sidecar comment delete                              *:Sidecar-comment-delete*
     Delete the comment on the cursor line.
 
+:Sidecar comment summary                            *:Sidecar-comment-summary*
+    Write the overall review summary, or edit the one already saved. The
+    summary is one comment for the whole repository, not tied to any code.
+    It opens in the same editor as other comments, in the middle of the
+    screen. Saving it empty deletes it. It comes first in the export (see
+    |:Sidecar-export|).
+
                                                            *:Sidecar-comments*
 :Sidecar comments
     Show every comment of the repository with
@@ -438,19 +468,25 @@ COMMANDS                                                    *sidecar-commands*
     close it instead.
 
 :Sidecar comments clear                              *:Sidecar-comments-clear*
-    Delete every comment of the repository, after asking for confirmation.
+    Delete every comment and the summary of the repository, after asking with
+    |vim.ui.select()|. "No" is the first choice, so pressing <CR> right away
+    keeps everything.
 
                                                              *:Sidecar-export*
 :Sidecar export [review|notes]
-    Copy every comment to |sidecar-config-export.register| and write it to
-    `<git-dir>/sidecar/review.md`.
+    Copy the summary and every comment to |sidecar-config-export.register|
+    and write them to `<git-dir>/sidecar/review.md`.
 
-    The export has two lenses that differ only in the first line
-    (|sidecar-config-export.header|). Without an argument, sidecar uses
-    `review` while a review session (|:Sidecar-review|) is running and `notes`
-    otherwise. Pass `review` or `notes` to choose. A review export looks
-    like this:
+    The export has two lenses that differ only in the header above the
+    numbered comments (|sidecar-config-export.header|). Without an argument,
+    sidecar uses `review` while a review session (|:Sidecar-review|) is
+    running or when a summary is saved, and `notes` otherwise. Pass `review`
+    or `notes` to choose. The summary (|:Sidecar-comment-summary|) comes
+    first; without comments, the export is only the summary. A review export
+    looks like this:
 >
+    Looks good overall, but error handling is inconsistent.
+
     Please address these review comments:
 
     1. lua/foo.lua:10-14 (col 5)
@@ -458,8 +494,8 @@ COMMANDS                                                    *sidecar-commands*
     2. lua/foo.lua:40 [stale: code moved]
        Missing nil check.
 <
-    Comments are kept after exporting. Use |:Sidecar-comments-clear| to remove
-    them.
+    Comments and the summary are kept after exporting. Use
+    |:Sidecar-comments-clear| to remove them.
 
 ==============================================================================
 MAPPINGS                                                    *sidecar-mappings*
@@ -489,6 +525,9 @@ sidecar defines these mappings but never binds them to keys. See
 
 <Plug>(SidecarCommentDelete)                    *<Plug>(SidecarCommentDelete)*
     Normal mode. Same as |:Sidecar-comment-delete|.
+
+<Plug>(SidecarSummary)                                *<Plug>(SidecarSummary)*
+    Normal mode. Same as |:Sidecar-comment-summary|.
 
 <Plug>(SidecarComments)                              *<Plug>(SidecarComments)*
     Normal mode. Same as |:Sidecar-comments|.
@@ -543,6 +582,9 @@ sidecar.comment({range})                                  *sidecar.comment()*
 
 sidecar.delete_comment()                           *sidecar.delete_comment()*
     Same as |:Sidecar-comment-delete|.
+
+sidecar.summary()                                         *sidecar.summary()*
+    Same as |:Sidecar-comment-summary|.
 
 sidecar.list_comments()                             *sidecar.list_comments()*
     Same as |:Sidecar-comments|.
