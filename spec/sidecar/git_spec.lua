@@ -266,6 +266,50 @@ describe("git commits", function()
         assert.same({ "local", "local", "main" }, states)
     end)
 
+    it("marks the commits of another branch that HEAD branches off from", function()
+        repo.git(root, { "checkout", "-q", "-b", "child" })
+        local child = commit("child")
+
+        local states = vim.tbl_map(function(commit_)
+            return { commit_.hash, commit_.state }
+        end, assert(git.commits(root, "HEAD", 10, "origin/main")))
+
+        assert.same({
+            { child, "local" },
+            { hashes.unpushed, "other" },
+            { hashes.pushed, "other" },
+            { hashes.initial, "main" },
+        }, states)
+    end)
+
+    it("does not count branches that contain HEAD, the upstream, or its remote copies as other branches", function()
+        repo.git(root, { "branch", "copy" })
+        repo.git(root, { "checkout", "-q", "-b", "ahead" })
+        commit("ahead")
+        repo.git(root, { "checkout", "-q", "feature" })
+
+        local states = vim.tbl_map(function(commit_)
+            return commit_.state
+        end, assert(git.commits(root, "HEAD", 10, "origin/main")))
+
+        assert.same({ "local", "pushed", "main" }, states)
+    end)
+
+    it("marks a commit in main even when the branch has not pushed it", function()
+        repo.git(root, { "checkout", "-q", "main" })
+        repo.write(root, "later.lua", { "later" })
+        repo.git(root, { "add", "later.lua" })
+        repo.git(root, { "commit", "-q", "-m", "later" })
+        local later = vim.trim(repo.git(root, { "rev-parse", "HEAD" }))
+        repo.git(root, { "push", "-q", "origin", "main" })
+        repo.git(root, { "checkout", "-q", "feature" })
+        repo.git(root, { "rebase", "-q", "origin/main" })
+
+        local commits = assert(git.commits(root, "HEAD", 10, "origin/main"))
+
+        assert.same({ later, "main" }, { commits[3].hash, commits[3].state })
+    end)
+
     it("lists no more commits than asked for, starting from any revision", function()
         local commits = assert(git.commits(root, hashes.pushed, 1, "origin/main"))
 

@@ -228,20 +228,22 @@ checklist.sidebar ~
     `✓` for a reviewed file and `—` otherwise (or a hunk count, see
     `pending_mark`), and the status is `M`
     (modified), `A` (added), `D` (deleted), `R` (renamed, followed by
-    `← {old path}`), or `??` (untracked). The color of the status shows
+    `← {old path}`), or `?` (untracked). The color of the status shows
     what is staged: green (`SidecarSidebarStaged`) when every change of the
     file is staged, yellow (`SidecarSidebarPartlyStaged`) when some changes
     are staged and others are not (e.g. `MM`), and red
     (`SidecarSidebarUnstaged`) when nothing is staged or the file is
-    untracked. Staging an untracked file turns `??`
+    untracked. Staging an untracked file turns `?`
     into `A`. The title line counts the reviewed files. The line below it
     sums up the changed files in `SidecarChecklistStatus`, e.g.
     `3 modified, 1 added, 1 deleted`: renamed files count as modified and
     untracked files as added. In a review against a base commit, the title
-    reads `Sidecar review vs {hash}` and the status has no stage color
-    (`SidecarChecklistStatus`). Below it, the repository folder is the root
-    of the tree. One space keeps the text off the left and right edges of
-    the window.
+    reads `Sidecar review vs {hash}` and the color of the status shows the
+    kind of change instead, like lazygit: yellow for `M`
+    (`SidecarSidebarModified`), green for `A` and `?`
+    (`SidecarSidebarAdded`), and red for `D` (`SidecarSidebarDeleted`).
+    Below it, the repository folder is the root of the tree. One space keeps
+    the text off the left and right edges of the window.
 
     The comment list shows the commented files the same way, each followed by
     its comments as `L{line} {first line of text}`.
@@ -429,11 +431,19 @@ COMMANDS                                                    *sidecar-commands*
     the newest 50 commits of HEAD, newest first, like `git log`. The
     merge-base of HEAD and the main branch (the branch `origin/HEAD` points
     to, else `main` or `master`) reads `(merge-base with {branch})`, unless
-    HEAD is on it. When it is older than the listed commits, it is added at
-    the end. Like lazygit, each commit is marked:
-        `●`  Not pushed to the upstream of the current branch, or not in the
-             main branch when there is no upstream (`SidecarCommitLocal`).
-        `↑`  Pushed, but not in the main branch (`SidecarCommitPushed`).
+    HEAD is on it. {branch} names the remote, e.g. `origin/main`, only while
+    the remote branch is at the merge-base; once it has moved on, it reads
+    `main`. When it is older than the listed commits, it is added at
+    the end. Each commit is marked:
+        `○`  A commit of the current branch that is not pushed to its
+             upstream, or any commit of it when there is no upstream
+             (`SidecarCommitLocal`).
+        `●`  A commit of the current branch that is pushed
+             (`SidecarCommitPushed`).
+        `◆`  In another branch that HEAD branches off from, e.g. the feature
+             branch the current branch was started from
+             (`SidecarCommitOther`). Branches that contain HEAD do not
+             count, nor does the current branch on a remote.
         `✓`  In the main branch (`SidecarCommitMain`).
     Pickers that draw highlight chunks, like the folke/snacks.nvim picker,
     color the mark and the hash.
@@ -724,10 +734,20 @@ SidecarSidebarPartlyStaged
                         changes in the sidebar. Links to |hl-WarningMsg|.
 SidecarSidebarUnstaged  The status of an untracked file or a file with no
                         staged changes in the sidebar. Links to `Removed`.
+SidecarSidebarModified  The status of a modified or renamed file in the
+                        sidebar in a review against a base commit. Links to
+                        |hl-WarningMsg|.
+SidecarSidebarAdded     The status of an added or untracked file in the
+                        sidebar in a review against a base commit. Links to
+                        `Added`.
+SidecarSidebarDeleted   The status of a deleted file in the sidebar in a
+                        review against a base commit. Links to `Removed`.
 SidecarCommitLocal      The mark and hash of a commit that is not pushed in
                         |:Sidecar-review-pick|. Links to `Removed`.
 SidecarCommitPushed     The mark and hash of a pushed commit that is not in
                         the main branch. Links to |hl-WarningMsg|.
+SidecarCommitOther      The mark and hash of a commit in another branch that
+                        HEAD branches off from. Links to `Function`.
 SidecarCommitMain       The mark and hash of a commit in the main branch.
                         Links to `Added`.
 

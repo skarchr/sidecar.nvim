@@ -6,14 +6,15 @@ local sidebar = require("sidecar._core.sidebar")
 
 local M = {}
 
---- The status letters of each file status, as `git status --short` and lazygit show them.
+--- The status letter of each file status, like `git status --short`. Untracked files get one `?`
+--- instead of `??`, so every status is one character wide and the icons line up.
 ---@type table<sidecar.FileStatus, string>
 local _STATUS = {
-    modified = "M ",
-    added = "A ",
-    deleted = "D ",
-    renamed = "R ",
-    untracked = "??",
+    modified = "M",
+    added = "A",
+    deleted = "D",
+    renamed = "R",
+    untracked = "?",
 }
 
 --- The highlight group of the status letters for each stage state, as lazygit colors them.
@@ -22,6 +23,17 @@ local _STAGE_HIGHLIGHTS = {
     staged = "SidecarSidebarStaged",
     partly_staged = "SidecarSidebarPartlyStaged",
     unstaged = "SidecarSidebarUnstaged",
+}
+
+--- The highlight group of the status letters for each file status in a review against a base commit,
+--- where the index does not matter. Like lazygit colors the files of a commit.
+---@type table<sidecar.FileStatus, string>
+local _STATUS_HIGHLIGHTS = {
+    modified = "SidecarSidebarModified",
+    added = "SidecarSidebarAdded",
+    deleted = "SidecarSidebarDeleted",
+    renamed = "SidecarSidebarModified",
+    untracked = "SidecarSidebarAdded",
 }
 
 --- Get the mark of a file that is not reviewed yet, as `checklist.sidebar.pending_mark` asks.
@@ -121,9 +133,9 @@ M.VIEW = {
             vim.list_extend(chunks, { mark, { " " } })
         end
 
-        -- Against a base commit the index does not matter, so the letters show no stage color.
-        local stage_highlight = checklist.base() and "SidecarChecklistStatus" or _STAGE_HIGHLIGHTS[entry.stage]
-        vim.list_extend(chunks, { { _STATUS[entry.status] or "  ", stage_highlight }, { " " } })
+        -- Against a base commit the index does not matter, so the letters are colored by status instead.
+        local status_highlight = checklist.base() and _STATUS_HIGHLIGHTS[entry.status] or _STAGE_HIGHLIGHTS[entry.stage]
+        vim.list_extend(chunks, { { _STATUS[entry.status] or " ", status_highlight }, { " " } })
 
         local icon = sidebar.icon(name, false)
 

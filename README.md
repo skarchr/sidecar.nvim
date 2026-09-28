@@ -70,9 +70,9 @@ vim.g.sidecar_configuration = { checklist = { stage_reviewed = true } }
 To review a whole branch, e.g. a rebased feature branch against `main` with a clean working tree, run
 `:Sidecar review main` (or any hash, tag, or branch). The checklist and the inline diffs then compare with that commit:
 every change since it, committed or not. Marking a file reviewed never stages it, and each base commit keeps its own
-marks. `:Sidecar review pick` lets you choose the commit instead from the newest commits, newest first, marked like
-lazygit (`●` not pushed, `↑` pushed, `✓` in main), with the merge-base with the main branch labelled. A plain
-`:Sidecar review` with nothing uncommitted offers the same choice.
+marks. `:Sidecar review pick` lets you choose the commit instead from the newest commits, newest first, marked `○` not
+pushed, `●` pushed, `◆` in another branch you branched off from, and `✓` in main, with the merge-base with the main
+branch labelled. A plain `:Sidecar review` with nothing uncommitted offers the same choice.
 
 sidecar never creates key mappings. A suggested set:
 

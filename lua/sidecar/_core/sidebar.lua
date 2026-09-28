@@ -306,10 +306,11 @@ local function _render()
         })
     end
 
-    -- "combine" keeps the cursor line highlight under the text, like the rest of the line.
+    -- "combine" keeps the cursor line highlight under the text, like the rest of the line. The
+    -- padding in front keeps the text apart from a long file name that runs under it.
     for row, chunks in pairs(right) do
         vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, row, 0, {
-            virt_text = chunks,
+            virt_text = vim.list_extend({ { M.PADDING } }, chunks),
             virt_text_pos = "right_align",
             hl_mode = "combine",
         })

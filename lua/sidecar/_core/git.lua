@@ -497,15 +497,23 @@ function M.merge_base(root, left, right)
     return vim.trim(result.stdout or ""), nil
 end
 
---- List the commits reachable from `from` that are not reachable from `exclude`.
+--- List the commits reachable from `from` that are not reachable from any of `excludes`.
 ---
 ---@param root string The repository root.
 ---@param from string The revision to start from.
----@param exclude string The revision whose commits to leave out.
+---@param excludes string[] The revisions whose commits to leave out.
 ---@return table<string, true>? # The full hashes.
 ---@return string? # The error message.
-local function _get_commits_not_in(root, from, exclude)
-    local output, message = _output({ "rev-list", from, "^" .. exclude, "--" }, root)
+local function _get_commits_not_in(root, from, excludes)
+    local arguments = { "rev-list", from }
+
+    for _, exclude in ipairs(excludes) do
+        table.insert(arguments, "^" .. exclude)
+    end
+
+    table.insert(arguments, "--")
+
+    local output, message = _output(arguments, root)
 
     if not output then
         return nil, message
@@ -520,10 +528,39 @@ local function _get_commits_not_in(root, from, exclude)
     return hashes, nil
 end
 
---- List the newest commits of a revision and whether each one is pushed and in the main branch.
+--- List the local and remote branches that HEAD may branch off from.
 ---
---- A commit is `"local"` when it is not in the upstream of the current branch (or there is no upstream
---- and it is not in the main branch), `"main"` when it is in the main branch, and `"pushed"` otherwise.
+--- These are the branches that do not contain HEAD, e.g. the feature branch that the current branch
+--- was started from. The upstream of the current branch and the remote branches of the same name are
+--- left out, since they are the same branch.
+---
+---@param root string The repository root.
+---@return string[]? # The full ref names, e.g. `refs/heads/feature`.
+---@return string? # The error message.
+local function _get_other_branches(root)
+    local output, message =
+        _output({ "for-each-ref", "--no-contains=HEAD", "--format=%(refname)", "refs/heads", "refs/remotes" }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    local upstream = _output({ "rev-parse", "--symbolic-full-name", "@{upstream}" }, root)
+    upstream = upstream and vim.trim(upstream)
+    local branch = _output({ "symbolic-ref", "--quiet", "--short", "HEAD" }, root)
+    branch = branch and vim.trim(branch)
+
+    return vim.tbl_filter(function(ref)
+        return ref ~= upstream and not (branch and ref:match("^refs/remotes/[^/]+/(.+)$") == branch)
+    end, M.split_lines(output)),
+        nil
+end
+
+--- List the newest commits of a revision and where each one is.
+---
+--- A commit is `"main"` when it is in the main branch, and `"other"` when it is in another branch
+--- that HEAD branches off from. Otherwise it is `"local"` when it is not in the upstream of the
+--- current branch (or there is no upstream), and `"pushed"` when it is.
 ---
 ---@param root string The repository root.
 ---@param from string The revision to start from, e.g. `"HEAD"`.
@@ -541,19 +578,34 @@ function M.commits(root, from, limit, main)
     local not_in_main = nil
 
     if main then
-        not_in_main, message = _get_commits_not_in(root, from, main)
+        not_in_main, message = _get_commits_not_in(root, from, { main })
 
         if not not_in_main then
             return nil, message
         end
     end
 
-    -- Without an upstream, nothing is pushed: every commit outside the main branch is local.
+    local others
+    others, message = _get_other_branches(root)
+
+    if not others then
+        return nil, message
+    end
+
+    -- The commits of the current branch itself, in neither the main branch nor another branch.
+    local own
+    own, message = _get_commits_not_in(root, from, vim.list_extend({ main }, others))
+
+    if not own then
+        return nil, message
+    end
+
+    -- Without an upstream, nothing is pushed: every commit of the current branch is local.
     local has_upstream = M.resolve(root, "@{upstream}") ~= nil
     local not_pushed = nil
 
     if has_upstream then
-        not_pushed, message = _get_commits_not_in(root, from, "@{upstream}")
+        not_pushed, message = _get_commits_not_in(root, from, { "@{upstream}" })
 
         if not not_pushed then
             return nil, message
@@ -565,18 +617,17 @@ function M.commits(root, from, limit, main)
 
     for _, line in ipairs(M.split_lines(output)) do
         local hash, short, subject = unpack(vim.split(line, "\0", { plain = true }))
-        local in_main = main ~= nil and not assert(not_in_main)[hash]
         ---@type sidecar.CommitState
         local state
 
-        if not_pushed and not_pushed[hash] then
-            state = "local"
-        elseif in_main then
+        if main and not assert(not_in_main)[hash] then
             state = "main"
-        elseif has_upstream then
-            state = "pushed"
-        else
+        elseif not own[hash] then
+            state = "other"
+        elseif not not_pushed or not_pushed[hash] then
             state = "local"
+        else
+            state = "pushed"
         end
 
         table.insert(commits, { hash = hash, short = short, subject = subject or "", state = state })

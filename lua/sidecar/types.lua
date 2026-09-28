@@ -239,8 +239,9 @@
 ---    How many hunks the file has.
 
 ---@alias sidecar.CommitState
----| "local" # Not pushed to the upstream of the current branch.
----| "pushed" # Pushed, but not in the main branch.
+---| "local" # A commit of the current branch that is not pushed to its upstream.
+---| "pushed" # A commit of the current branch that is pushed, but not in the main branch.
+---| "other" # In another branch that HEAD branches off from, but not in the main branch.
 ---| "main" # In the main branch.
 
 ---@class sidecar.Commit
@@ -252,7 +253,7 @@
 ---@field subject string
 ---    The first line of the commit message.
 ---@field state sidecar.CommitState
----    Whether the commit is pushed and merged.
+---    Which branch the commit is in, and whether it is pushed.
 
 ---@class sidecar.ReviewStatus
 ---    The progress of a running review, from `require("sidecar").status()`.

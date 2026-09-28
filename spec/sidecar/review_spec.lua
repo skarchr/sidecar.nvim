@@ -418,11 +418,11 @@ describe("review against a base commit", function()
         local short = base:sub(1, #calls[1].items[2].short)
         local work = vim.trim(repo.git(root, { "rev-parse", "--short", "HEAD" }))
         assert.same({
-            "● " .. work .. " work",
+            "○ " .. work .. " work",
             "✓ " .. short .. " (merge-base with main) initial",
         }, vim.tbl_map(format_item, calls[1].items))
         assert.same({
-            { "● ", "SidecarCommitLocal" },
+            { "○ ", "SidecarCommitLocal" },
             { work .. " ", "SidecarCommitLocal" },
             { "", "SidecarChecklistStatus" },
             { "work" },
@@ -448,6 +448,80 @@ describe("review against a base commit", function()
             end, calls[1].items)
         )
         assert.equal("merge-base with main", calls[1].items[2].label)
+    end)
+
+    describe("with a remote main branch", function()
+        local remote
+
+        --- Get the label of the merge-base in the selector.
+        ---
+        ---@return string? # The label.
+        local function get_merge_base_label()
+            local calls = stub_select(function()
+                return nil
+            end)
+
+            vim.cmd("Sidecar review pick")
+
+            return calls[1].items[2].label
+        end
+
+        before_each(function()
+            remote = vim.fn.tempname()
+            repo.git(root, { "init", "-q", "--bare", remote })
+            repo.git(root, { "remote", "add", "origin", remote })
+            repo.git(root, { "push", "-q", "origin", "main" })
+            repo.git(root, { "remote", "set-head", "origin", "main" })
+        end)
+
+        after_each(function()
+            vim.fn.delete(remote, "rf")
+        end)
+
+        it("names origin/main while it is at the merge-base", function()
+            assert.equal("merge-base with origin/main", get_merge_base_label())
+        end)
+
+        it("names main without the remote once origin/main has moved on", function()
+            repo.git(root, { "checkout", "-q", "main" })
+            repo.write(root, "b.lua", { "B" })
+            repo.git(root, { "commit", "-q", "-am", "later" })
+            repo.git(root, { "push", "-q", "origin", "main" })
+            repo.git(root, { "checkout", "-q", "feature" })
+
+            assert.equal("merge-base with main", get_merge_base_label())
+        end)
+
+        --- Get the mark of each commit in the selector.
+        ---
+        ---@return string[] # The marks, newest commit first.
+        local function get_marks()
+            local calls = stub_select(function()
+                return nil
+            end)
+
+            vim.cmd("Sidecar review pick")
+
+            return vim.tbl_map(function(item)
+                return vim.fn.split(calls[1].opts.format_item(item))[1]
+            end, calls[1].items)
+        end
+
+        it("marks local commits with an empty circle and pushed commits with a filled one", function()
+            repo.git(root, { "push", "-q", "-u", "origin", "feature" })
+            repo.write(root, "a.lua", { "later" })
+            repo.git(root, { "commit", "-q", "-am", "later" })
+
+            assert.same({ "○", "●", "✓" }, get_marks())
+        end)
+
+        it("marks the commits of the branch that HEAD branches off from with a diamond", function()
+            repo.git(root, { "checkout", "-q", "-b", "child" })
+            repo.write(root, "a.lua", { "child" })
+            repo.git(root, { "commit", "-q", "-am", "child" })
+
+            assert.same({ "○", "◆", "✓" }, get_marks())
+        end)
     end)
 
     it("reviews the commit chosen in the selector", function()

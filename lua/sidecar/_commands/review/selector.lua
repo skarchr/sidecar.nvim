@@ -1,6 +1,7 @@
 --- Pick the commit a review compares with, from the newest commits of HEAD.
 ---
---- Each commit is marked like lazygit colors it: `●` not pushed, `↑` pushed, `✓` in the main branch.
+--- Each commit is marked: `○` not pushed, `●` pushed, `◆` in another branch that HEAD branches off from,
+--- and `✓` in the main branch.
 
 local git = require("sidecar._core.git")
 
@@ -11,11 +12,16 @@ M.LIMIT = 50
 
 --- The mark in front of each commit.
 ---@type table<sidecar.CommitState, string>
-local _MARKS = { ["local"] = "●", pushed = "↑", main = "✓" }
+local _MARKS = { ["local"] = "○", pushed = "●", other = "◆", main = "✓" }
 
 --- The highlight group of the mark and hash of each commit.
 ---@type table<sidecar.CommitState, string>
-local _HIGHLIGHTS = { ["local"] = "SidecarCommitLocal", pushed = "SidecarCommitPushed", main = "SidecarCommitMain" }
+local _HIGHLIGHTS = {
+    ["local"] = "SidecarCommitLocal",
+    pushed = "SidecarCommitPushed",
+    other = "SidecarCommitOther",
+    main = "SidecarCommitMain",
+}
 
 ---@class sidecar._SelectorItem: sidecar.Commit
 ---@field label string? Shown before the subject, e.g. `merge-base with origin/main`.
@@ -24,6 +30,7 @@ local _HIGHLIGHTS = { ["local"] = "SidecarCommitLocal", pushed = "SidecarCommitP
 ---
 --- The merge-base with the main branch is labelled where it is in the list, or added last when it is
 --- older than the listed commits. It is not labelled when it is HEAD itself, e.g. on the main branch.
+--- The label names `origin/main` only while `origin/main` is at the merge-base, and `main` otherwise.
 ---
 ---@param root string The repository root.
 ---@return sidecar._SelectorItem[]? # The commits.
@@ -54,7 +61,15 @@ function M.items(root)
         return items, nil
     end
 
-    local label = "merge-base with " .. main
+    -- Name the remote only when its branch is at the merge-base, so the label does not read as if
+    -- origin/main were still at this commit.
+    local branch = main
+
+    if merge_base ~= git.resolve(root, main) then
+        branch = main:gsub("^origin/", "")
+    end
+
+    local label = "merge-base with " .. branch
 
     for _, item in ipairs(items) do
         if item.hash == merge_base then
