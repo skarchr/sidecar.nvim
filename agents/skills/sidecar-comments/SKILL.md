@@ -46,13 +46,13 @@ Read the file if it exists.
 Every comment points at lines of a file as it is on disk now, in the working tree. Not at a diff, and not at a
 deleted file.
 
-| Field         | How to fill it                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------- |
-| `path`        | Relative to the repository root, with `/` separators and no leading `./`. The file must exist.    |
-| `start_line`  | First commented line, 1-based.                                                                    |
-| `end_line`    | Last commented line, 1-based and inclusive. Same as `start_line` for one line.                    |
-| `col`         | 1-based byte column the comment points at. Use `1` unless you mean a specific token on the line.  |
-| `anchor_text` | The exact text of `start_line`: leading tabs and spaces kept, no trailing newline. `""` if blank. |
+| Field         | How to fill it                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `path`        | Relative to the repository root, with `/` separators, no leading `./`, and no `..`. The file must exist. |
+| `start_line`  | First commented line, 1-based.                                                                           |
+| `end_line`    | Last commented line, 1-based and inclusive. Same as `start_line` for one line.                           |
+| `col`         | 1-based byte column the comment points at. Use `1` unless you mean a specific token on the line.         |
+| `anchor_text` | The exact text of `start_line`: leading tabs and spaces kept, no trailing newline. `""` if blank.        |
 
 sidecar marks a comment as stale when line `start_line` no longer equals `anchor_text`, so copy it exactly. Get it
 with `sed -n '<start_line>p' <path>`, never from a view that prefixes line numbers. In JSON a tab is `\t`, a
@@ -90,7 +90,7 @@ The whole file is one JSON object:
 
 Each comment has `id` (integer, unique; start at the `next_id` you read and count up), `path`, `start_line`,
 `end_line`, `col`, `body`, and `anchor_text` as described above. Numbers are JSON numbers, not strings. Never write
-`null` anywhere: sidecar reads it as a value and fails.
+`null` anywhere: sidecar rejects the whole file and shows none of its comments.
 
 A complete file, written when `next_id` was `1`:
 

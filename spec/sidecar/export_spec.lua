@@ -216,6 +216,35 @@ describe("export", function()
         }, vim.split(vim.fn.getreg("a"), "\n"))
     end)
 
+    it("does not export code from files outside the repository", function()
+        require("sidecar").setup({ export = { register = "a", include_snippet = true } })
+        local outside = root .. "-outside.txt"
+        assert(vim.fn.writefile({ "secret" }, outside) == 0, "Could not write " .. outside)
+
+        finally(function()
+            vim.fn.delete(outside)
+        end)
+
+        local comment = {
+            id = 1,
+            path = "../" .. vim.fs.basename(outside),
+            start_line = 1,
+            end_line = 1,
+            col = 1,
+            body = "Look.",
+            anchor_text = "secret",
+        }
+        repo.write(root, ".git/sidecar/comments.json", { vim.json.encode({ next_id = 2, comments = { comment } }) })
+
+        require("sidecar").export()
+
+        assert.equal("", vim.fn.getreg("a"))
+        assert.equal(1, #messages)
+        assert.equal(vim.log.levels.ERROR, messages[1].level)
+        assert.matches('"path" = "../', messages[1].message, 1, true)
+        assert.equal(0, vim.fn.filereadable(root .. "/.git/sidecar/review.md"))
+    end)
+
     it("flags comments whose code changed", function()
         vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
         _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })

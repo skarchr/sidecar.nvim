@@ -511,4 +511,141 @@ describe("comments", function()
         assert.equal(vim.log.levels.ERROR, messages[1].level)
         assert.matches("Only files can have comments", messages[1].message)
     end)
+
+    describe("saved comments file", function()
+        --- Build a comments file with one comment on the first line of `file.lua` that sidecar accepts.
+        ---
+        ---@return table # The whole file.
+        local function _valid_data()
+            return {
+                next_id = 2,
+                comments = {
+                    {
+                        id = 1,
+                        path = "file.lua",
+                        start_line = 1,
+                        end_line = 1,
+                        col = 1,
+                        body = "Note.",
+                        anchor_text = "local a = 1",
+                    },
+                },
+            }
+        end
+
+        --- Save `data` as the comments file of the repository, the way an agent writes it.
+        ---
+        ---@param data table The whole file.
+        local function _write_file(data)
+            repo.write(root, ".git/sidecar/comments.json", { vim.json.encode(data) })
+        end
+
+        it("draws comments on files whose name contains two dots", function()
+            local data = _valid_data()
+            table.insert(data.comments, vim.tbl_extend("force", data.comments[1], { id = 2, path = "dir/a..b.lua" }))
+            _write_file(data)
+
+            require("sidecar").refresh_comments()
+
+            assert.same({}, messages)
+            assert.same(_box("├─ L1 ", { "Note." }), _get_drawn(0)[0])
+        end)
+
+        for _, case in ipairs({
+            {
+                name = "a path above the repository",
+                field = "path",
+                shown = '"../outside.lua"',
+                edit = function(data)
+                    data.comments[1].path = "../outside.lua"
+                end,
+            },
+            {
+                name = "a path that climbs out through a directory",
+                field = "path",
+                shown = '"a/../../outside.lua"',
+                edit = function(data)
+                    data.comments[1].path = "a/../../outside.lua"
+                end,
+            },
+            {
+                name = "an absolute path",
+                field = "path",
+                shown = '"/etc/hosts"',
+                edit = function(data)
+                    data.comments[1].path = "/etc/hosts"
+                end,
+            },
+            {
+                name = "an empty path",
+                field = "path",
+                shown = '""',
+                edit = function(data)
+                    data.comments[1].path = ""
+                end,
+            },
+            {
+                name = "a start line of 0",
+                field = "start_line",
+                shown = "0",
+                edit = function(data)
+                    data.comments[1].start_line = 0
+                end,
+            },
+            {
+                name = "an end line above the start line",
+                field = "end_line",
+                shown = "1",
+                edit = function(data)
+                    data.comments[1].start_line = 2
+                end,
+            },
+            {
+                name = "a null column",
+                field = "col",
+                shown = "vim.NIL",
+                edit = function(data)
+                    data.comments[1].col = vim.NIL
+                end,
+            },
+            {
+                name = "a comment without a body",
+                field = "body",
+                shown = "nil",
+                edit = function(data)
+                    data.comments[1].body = nil
+                end,
+            },
+            {
+                name = "a null summary",
+                field = "summary",
+                shown = "vim.NIL",
+                edit = function(data)
+                    data.summary = vim.NIL
+                end,
+            },
+            {
+                name = "a next_id that is a string",
+                field = "next_id",
+                shown = '"3"',
+                edit = function(data)
+                    data.next_id = "3"
+                end,
+            },
+        }) do
+            it("reports " .. case.name .. " and draws nothing", function()
+                local data = _valid_data()
+                case.edit(data)
+                _write_file(data)
+
+                require("sidecar").refresh_comments()
+
+                assert.equal(1, #messages)
+                assert.equal(vim.log.levels.ERROR, messages[1].level)
+                assert.matches("comments.json", messages[1].message, 1, true)
+                assert.matches(string.format('"%s" = %s', case.field, case.shown), messages[1].message, 1, true)
+                assert.same({}, _get_drawn(0))
+            end)
+        end
+    end)
 end)

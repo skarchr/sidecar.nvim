@@ -822,4 +822,8 @@ up in `git status` or in the checklist:
 
 Comment positions are saved whenever you write a buffer that has comments.
 
+sidecar checks `comments.json` every time it reads it. When a comment is
+invalid, e.g. its `path` leaves the repository, sidecar reports the first
+problem and shows none of the comments until the file is fixed or deleted.
+
  vim:tw=78:ts=8:ft=help:norl:

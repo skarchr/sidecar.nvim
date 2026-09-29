@@ -40,7 +40,109 @@ local function _error(message)
     vim.notify("Sidecar: " .. message, vim.log.levels.ERROR)
 end
 
+--- Check that `value` is a whole number of at least 1.
+---
+---@param value any The value to check.
+---@return boolean # True if `value` is valid.
+local function _is_positive_integer(value)
+    return type(value) == "number" and value == math.floor(value) and value >= 1
+end
+
+--- Check that `path` stays inside the repository: relative, and without `..` segments.
+---
+--- Agents write the comments file, and exports read the commented files, so a path must not
+--- reach files outside the repository.
+---
+---@param path any The path of a saved comment.
+---@return boolean # True if `path` is valid.
+local function _is_inside_repository(path)
+    return type(path) == "string"
+        and path ~= ""
+        and not vim.startswith(path, "/")
+        and not vim.list_contains(vim.split(path, "/", { plain = true }), "..")
+end
+
+--- Find the first top-level key of the comments file that has the wrong type.
+---
+---@param data table The decoded comments file.
+---@return string? # The key, or nil if every key is valid.
+---@return any # The value of the key.
+---@return string? # What the value should be.
+local function _find_invalid_key(data)
+    if data.next_id ~= nil and not _is_positive_integer(data.next_id) then
+        return "next_id", data.next_id, "an integer >= 1"
+    end
+
+    if data.comments ~= nil and not vim.islist(data.comments) then
+        return "comments", data.comments, "a list"
+    end
+
+    if data.summary ~= nil and type(data.summary) ~= "string" then
+        return "summary", data.summary, "a string"
+    end
+
+    return nil
+end
+
+--- Find the first field of a saved comment that has the wrong type or value.
+---
+---@param comment any The comment, as read from the comments file.
+---@return string? # The field, or nil if the comment is valid.
+---@return any # The value of the field.
+---@return string? # What the value should be.
+local function _find_invalid_field(comment)
+    if type(comment) ~= "table" then
+        return "comment", comment, "an object"
+    end
+
+    for _, name in ipairs({ "id", "start_line", "end_line", "col" }) do
+        if not _is_positive_integer(comment[name]) then
+            return name, comment[name], "an integer >= 1"
+        end
+    end
+
+    if comment.end_line < comment.start_line then
+        return "end_line", comment.end_line, "at least start_line"
+    end
+
+    if not _is_inside_repository(comment.path) then
+        return "path", comment.path, 'a relative path inside the repository, without ".." segments'
+    end
+
+    for _, name in ipairs({ "body", "anchor_text" }) do
+        if type(comment[name]) ~= "string" then
+            return name, comment[name], "a string"
+        end
+    end
+
+    return nil
+end
+
+--- Describe what is wrong with the comments file, or nothing if it is valid.
+---
+---@param data table The decoded comments file.
+---@return string? # The problem, e.g. `comment 2 has "path" = "../x", expected ...`.
+local function _find_problem(data)
+    local name, value, expected = _find_invalid_key(data)
+
+    if name then
+        return string.format('"%s" = %s, expected %s.', name, vim.inspect(value), expected)
+    end
+
+    for index, comment in ipairs(data.comments or {}) do
+        name, value, expected = _find_invalid_field(comment)
+
+        if name then
+            return string.format('comment %d has "%s" = %s, expected %s.', index, name, vim.inspect(value), expected)
+        end
+    end
+
+    return nil
+end
+
 --- Read every comment of a repository.
+---
+--- The whole file is rejected when any comment is invalid, the same way as a file that is not JSON.
 ---
 ---@param root string The repository root.
 ---@return sidecar._CommentData? # The comments.
@@ -50,6 +152,15 @@ local function _load(root)
 
     if not data then
         return nil, message
+    end
+
+    local problem = _find_problem(data)
+
+    if problem then
+        -- Only look up the path here: loading runs every time a file of the repository is opened.
+        local path = store.path(root, _FILE) or _FILE
+
+        return nil, string.format('Could not read "%s": %s', path, problem)
     end
 
     return { next_id = data.next_id or 1, comments = data.comments or {}, summary = data.summary }, nil
