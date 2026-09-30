@@ -9,8 +9,9 @@ local _ORIGINAL_NOTIFY = vim.notify
 ---
 ---@param range sidecar.CommentRange The commented code.
 ---@param lines string[] The comment text.
-local function _add_comment(range, lines)
-    require("sidecar").comment(range)
+---@param severity sidecar.CommentSeverity? The severity of the comment.
+local function _add_comment(range, lines, severity)
+    require("sidecar").comment(range, severity)
     vim.cmd.stopinsert()
     vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
     vim.cmd.write()
@@ -253,6 +254,28 @@ describe("export", function()
         vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarExport)"), "x", false)
 
         assert.equal("1. a.lua:1 [stale: code moved]", vim.split(vim.fn.getreg("a"), "\n")[3])
+    end)
+
+    it("names the severity of major and minor comments", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Crashes." }, "major")
+        _add_comment({ first_line = 2, last_line = 2, column = 1 }, { "Slow." }, "minor")
+        _add_comment({ first_line = 3, last_line = 3, column = 1 }, { "Style." })
+        vim.api.nvim_buf_set_text(0, 0, 10, 0, 11, { "10" })
+
+        require("sidecar").export("notes")
+
+        assert.same({
+            "Notes on things to improve:",
+            "",
+            "1. b.lua:1 [major] [stale: code moved]",
+            "   Crashes.",
+            "2. b.lua:2 [minor]",
+            "   Slow.",
+            "3. b.lua:3",
+            "   Style.",
+            "",
+        }, vim.split(vim.fn.getreg("a"), "\n"))
     end)
 
     it("warns when there is nothing to export", function()

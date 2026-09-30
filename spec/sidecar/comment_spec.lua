@@ -329,6 +329,144 @@ describe("comments", function()
         assert.same({ [0] = { text = "c", highlight = "SidecarCommentStale" } }, _get_signs(0))
     end)
 
+    describe("severity", function()
+        it("draws a major comment in red and names its severity in the title", function()
+            require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 }, "major")
+            _type_and_save({ "Crashes." })
+
+            assert.equal("major", _get_saved(root)[1].severity)
+            assert.same({ [0] = _box("├─ L1 · major ", { "Crashes." }) }, _get_drawn(0))
+            assert.same({
+                { "SidecarCommentMajor", "SidecarCommentMajor", "SidecarCommentMajor" },
+                { "SidecarCommentMajor", "SidecarCommentText", "SidecarCommentMajor" },
+            }, _get_box_highlights(0, 0))
+            assert.same({ [0] = { text = "c", highlight = "SidecarCommentMajor" } }, _get_signs(0))
+        end)
+
+        it("draws a minor comment written from the command in yellow", function()
+            vim.api.nvim_win_set_cursor(0, { 3, 6 })
+
+            vim.cmd("Sidecar comment minor")
+            _type_and_save({ "Slow." })
+
+            local saved = _get_saved(root)[1]
+            assert.same({ 3, 3, 7, "minor" }, { saved.start_line, saved.end_line, saved.col, saved.severity })
+            assert.same({ [2] = _box("├─ L3 · minor ", { "Slow." }) }, _get_drawn(0))
+            assert.same({
+                { "SidecarCommentMinor", "SidecarCommentMinor", "SidecarCommentMinor" },
+                { "SidecarCommentMinor", "SidecarCommentText", "SidecarCommentMinor" },
+            }, _get_box_highlights(0, 2))
+            assert.same({ [2] = { text = "c", highlight = "SidecarCommentMinor" } }, _get_signs(0))
+        end)
+
+        it("comments on a visual selection with a severity from the command", function()
+            vim.cmd("normal! 2GVj")
+            vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+
+            vim.cmd("'<,'>Sidecar comment major")
+            _type_and_save({ "Both lines." })
+
+            local saved = _get_saved(root)[1]
+            assert.same({ 2, 3, 1, "major" }, { saved.start_line, saved.end_line, saved.col, saved.severity })
+        end)
+
+        it("names the severity in the title of the editor", function()
+            vim.cmd("Sidecar comment major")
+
+            assert.equal(" Sidecar major comment (:w save, q cancel) ", vim.api.nvim_win_get_config(0).title[1][1])
+        end)
+
+        it("saves a nit without a severity and draws it like any other comment", function()
+            vim.cmd("Sidecar comment nit")
+            _type_and_save({ "Style." })
+
+            assert.is_nil(_get_saved(root)[1].severity)
+            assert.same({ [0] = _box("├─ L1 ", { "Style." }) }, _get_drawn(0))
+            assert.same({ [0] = { text = "c", highlight = "SidecarComment" } }, _get_signs(0))
+        end)
+
+        it("changes the severity of the comment on the cursor line without opening the editor", function()
+            require("sidecar").comment({ first_line = 1, last_line = 2, column = 1 })
+            _type_and_save({ "Look again." })
+            vim.api.nvim_win_set_cursor(0, { 2, 0 })
+
+            vim.cmd("Sidecar comment major")
+
+            assert.equal(path, vim.api.nvim_buf_get_name(0))
+            assert.same({ "Look again.", "major" }, { _get_saved(root)[1].body, _get_saved(root)[1].severity })
+            assert.same({ [1] = _box("╭───┴─ L1-2 · major ", { "Look again." }) }, _get_drawn(0))
+
+            vim.cmd("Sidecar comment nit")
+
+            assert.equal(1, #_get_saved(root))
+            assert.is_nil(_get_saved(root)[1].severity)
+            assert.same({ [1] = _box("╭───┴─ L1-2 ", { "Look again." }) }, _get_drawn(0))
+        end)
+
+        it("keeps the severity when the comment is edited", function()
+            require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 }, "minor")
+            _type_and_save({ "First." })
+            vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+            require("sidecar").comment()
+
+            assert.equal(" Sidecar minor comment (:w save, q cancel) ", vim.api.nvim_win_get_config(0).title[1][1])
+            _type_and_save({ "Second." })
+            assert.same({ "Second.", "minor" }, { _get_saved(root)[1].body, _get_saved(root)[1].severity })
+        end)
+
+        it("keeps the severity color of a stale comment and marks its title stale", function()
+            require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 }, "major")
+            _type_and_save({ "Saved." })
+            vim.cmd("silent! %bwipeout!")
+            repo.write(root, "file.lua", { "local a = 100", "return a" })
+
+            vim.cmd.edit(path)
+
+            assert.same({ [0] = _box("├─ L1 · major · stale ", { "Saved." }) }, _get_drawn(0))
+            assert.same({
+                { "SidecarCommentMajor", "SidecarCommentStale", "SidecarCommentMajor" },
+                { "SidecarCommentMajor", "SidecarCommentText", "SidecarCommentMajor" },
+            }, _get_box_highlights(0, 0))
+            assert.same({ [0] = { text = "c", highlight = "SidecarCommentMajor" } }, _get_signs(0))
+        end)
+
+        it("reports an unknown severity and opens no editor", function()
+            require("sidecar").comment(nil, "blocker")
+
+            assert.same({
+                message = 'Sidecar: Unknown comment severity "blocker". Expected "major", "minor", or "nit".',
+                level = vim.log.levels.ERROR,
+            }, messages[1])
+            assert.equal(path, vim.api.nvim_buf_get_name(0))
+        end)
+
+        it("completes the severities after :Sidecar comment", function()
+            local completions = vim.fn.getcompletion("Sidecar comment m", "cmdline")
+            table.sort(completions)
+
+            assert.same({ "major", "minor" }, completions)
+        end)
+
+        it("lists major and minor comments as errors and warnings in the quickfix list", function()
+            require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 }, "major")
+            _type_and_save({ "Major." })
+            require("sidecar").comment({ first_line = 3, last_line = 3, column = 1 }, "minor")
+            _type_and_save({ "Minor." })
+            require("sidecar").comment({ first_line = 4, last_line = 4, column = 1 })
+            _type_and_save({ "Nit." })
+
+            vim.cmd("Sidecar comments")
+
+            assert.same(
+                { { "Major.", "E" }, { "Minor.", "W" }, { "Nit.", "" } },
+                vim.tbl_map(function(item)
+                    return { item.text, item.type }
+                end, vim.fn.getqflist())
+            )
+        end)
+    end)
+
     it("deletes the comment on the cursor line", function()
         require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
         _type_and_save({ "Gone soon." })
@@ -551,6 +689,26 @@ describe("comments", function()
             assert.same(_box("├─ L1 ", { "Note." }), _get_drawn(0)[0])
         end)
 
+        it("draws comments that an agent marked with any severity", function()
+            local data = _valid_data()
+            data.comments[1].severity = "nit"
+            table.insert(
+                data.comments,
+                vim.tbl_extend("force", data.comments[1], { id = 2, start_line = 2, end_line = 2 })
+            )
+            data.comments[2].severity = "minor"
+            data.comments[2].anchor_text = "    local b = 2"
+            _write_file(data)
+
+            require("sidecar").refresh_comments()
+
+            assert.same({}, messages)
+            assert.same(
+                { [0] = _box("├─ L1 ", { "Note." }), [1] = _box("╭───┴─ L2 · minor ", { "Note." }) },
+                _get_drawn(0)
+            )
+        end)
+
         for _, case in ipairs({
             {
                 name = "a path above the repository",
@@ -614,6 +772,14 @@ describe("comments", function()
                 shown = "nil",
                 edit = function(data)
                     data.comments[1].body = nil
+                end,
+            },
+            {
+                name = "an unknown severity",
+                field = "severity",
+                shown = '"critical"',
+                edit = function(data)
+                    data.comments[1].severity = "critical"
                 end,
             },
             {

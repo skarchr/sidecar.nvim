@@ -19,6 +19,7 @@ M.DEFAULTS = {
                 open = { "<CR>", "l", "<Right>" },
                 collapse = { "h", "<Left>" },
                 toggle_reviewed = "<Space>",
+                sort = "s",
                 refresh = "R",
                 close = "q",
             },

@@ -97,9 +97,11 @@ end
 --- Write a comment about the code under the cursor, or edit the comment already there.
 ---
 ---@param range sidecar.CommentRange? The code to comment on. Defaults to the cursor position.
-function M.comment(range)
+---@param severity sidecar.CommentSeverity? The severity of the new comment. Without a range, changes
+---    the severity of the comment already on the cursor line instead of editing its text.
+function M.comment(range, severity)
     _initialize()
-    require("sidecar._commands.comment.runner").comment(range)
+    require("sidecar._commands.comment.runner").comment(range, severity)
 end
 
 --- Delete the comment on the cursor line.

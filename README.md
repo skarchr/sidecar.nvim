@@ -8,7 +8,8 @@ Review an AI agent's changes without leaving Neovim.
 - **Inline diff**: every hunk of a file at once. Deleted lines show as virtual lines above the new code and stay
   visible while you move. No gitsigns needed.
 - **Comments**: notes attached to a file, a line range and a column, drawn in a box under the code (never in it)
-  with a `c` in the sign column. Export them all as one block to paste into the agent.
+  with a `c` in the sign column. Rate them `major` (red border), `minor` (yellow), or `nit` (the default), and group
+  them by severity in the sidebar. Export them all as one block to paste into the agent.
 
 Changes are compared to `HEAD` (staged, unstaged and untracked). Needs Neovim 0.10+ and `git`.
 
@@ -28,8 +29,8 @@ still to review shows `—`, or its hunk count with `sidebar = { pending_mark = 
 counting staged hunks with `stage_reviewed`). The sidebar moves around like the snacks.nvim explorer: `j`/`k` (or the arrow keys) move between the
 repository folder and the last file and wrap around at either end, `l`, `<Right>`, or `<CR>` opens a
 file (or folds a folder), `h` or `<Left>` folds the folder under or around the cursor, `<Space>` toggles the reviewed
-mark, `R` reloads, and `q` closes it. `<Plug>(SidecarChecklist)` toggles it. Icons show when
-[mini.icons](https://github.com/echasnovski/mini.icons) or
+mark, `s` groups the comments by severity (and back), `R` reloads, and `q` closes it. `<Plug>(SidecarChecklist)`
+toggles it. Icons show when [mini.icons](https://github.com/echasnovski/mini.icons) or
 [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) is installed. See
 `:help sidecar-config-checklist.sidebar` to move it to the left (`sidebar = { position = "left" }`) or change its keys.
 With [bufferline.nvim](https://github.com/akinsho/bufferline.nvim), add `{ filetype = "sidecar" }` to its `offsets`
@@ -99,23 +100,24 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 
 ## Usage
 
-| Command                     | Mapping                         | Description                                                    |
-| --------------------------- | ------------------------------- | -------------------------------------------------------------- |
-| `:Sidecar review`           |                                 | List changed files, open the first, and show diffs on enter.   |
-| `:Sidecar review {rev}`     |                                 | Review every change since a commit, e.g. `main`. Never stages. |
-| `:Sidecar review pick`      |                                 | Pick the commit to review against from the newest commits.     |
-| `:Sidecar next`             | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
-| `:Sidecar prev`             | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
-| `:Sidecar checklist`        | `<Plug>(SidecarChecklist)`      | Show or hide the checklist (show again after a picker closed). |
-| `:Sidecar done`             |                                 | End the review, hide the diffs, and offer to write a summary.  |
-| `:Sidecar toggle`           | `<Plug>(SidecarToggleReviewed)` | Toggle the reviewed mark of a file.                            |
-| `:Sidecar diff`             | `<Plug>(SidecarToggleDiff)`     | Show or hide the inline diff of the current buffer.            |
-| `:[range]Sidecar comment`   | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
-| `:Sidecar comment delete`   | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
-| `:Sidecar comment summary`  | `<Plug>(SidecarSummary)`        | Write or edit the overall review summary.                      |
-| `:Sidecar comments`         | `<Plug>(SidecarComments)`       | Show or hide every comment (sidebar, quickfix, Trouble, ...).  |
-| `:Sidecar comments clear`   |                                 | Delete every comment and the summary (asks first).             |
-| `:Sidecar export [lens]`    | `<Plug>(SidecarExport)`         | Copy the summary and all comments as agent feedback or notes.  |
+| Command                              | Mapping                         | Description                                                    |
+| ------------------------------------ | ------------------------------- | -------------------------------------------------------------- |
+| `:Sidecar review`                    |                                 | List changed files, open the first, and show diffs on enter.   |
+| `:Sidecar review {rev}`              |                                 | Review every change since a commit, e.g. `main`. Never stages. |
+| `:Sidecar review pick`               |                                 | Pick the commit to review against from the newest commits.     |
+| `:Sidecar next`                      | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
+| `:Sidecar prev`                      | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
+| `:Sidecar checklist`                 | `<Plug>(SidecarChecklist)`      | Show or hide the checklist (show again after a picker closed). |
+| `:Sidecar done`                      |                                 | End the review, hide the diffs, and offer to write a summary.  |
+| `:Sidecar toggle`                    | `<Plug>(SidecarToggleReviewed)` | Toggle the reviewed mark of a file.                            |
+| `:Sidecar diff`                      | `<Plug>(SidecarToggleDiff)`     | Show or hide the inline diff of the current buffer.            |
+| `:[range]Sidecar comment`            | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
+| `:[range]Sidecar comment {severity}` |                                 | Rate a comment `major`, `minor`, or `nit`, or write a new one. |
+| `:Sidecar comment delete`            | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
+| `:Sidecar comment summary`           | `<Plug>(SidecarSummary)`        | Write or edit the overall review summary.                      |
+| `:Sidecar comments`                  | `<Plug>(SidecarComments)`       | Show or hide every comment (sidebar, quickfix, Trouble, ...).  |
+| `:Sidecar comments clear`            |                                 | Delete every comment and the summary (asks first).             |
+| `:Sidecar export [lens]`             | `<Plug>(SidecarExport)`         | Copy the summary and all comments as agent feedback or notes.  |
 
 The export has two lenses. During a review session (`:Sidecar review`), or when a summary is saved, it is feedback for
 the agent; otherwise it is your own notes on things to improve, headed `Notes on things to improve:`. Force one with
@@ -133,16 +135,21 @@ Please address these review comments:
 
 1. lua/foo.lua:10-14 (col 5)
    Rename this, it shadows the module.
-2. lua/foo.lua:40
+2. lua/foo.lua:40 [major]
    Missing nil check.
 ```
+
+Major and minor comments are named in brackets; nits, the default, are not. A comment's severity also sets its
+color: a red border for `major` and a yellow one for `minor`. Rate a comment with `:Sidecar comment major` (or `minor`,
+`nit`) on its line, or pass a range to write a new comment with that severity.
 
 ### Agent skill
 
 The repository includes an [agent skill](https://agentskills.io) in `agents/skills/sidecar-comments/` that teaches a
 coding agent to leave its review as sidecar comments, e.g. "Review this branch and leave sidecar comments for me to
 read". The agent writes `<git-dir>/sidecar/comments.json` itself (it never starts Neovim), and you read the comments
-with `:Sidecar comments` or by opening the files. It only writes when there are no comments and no summary yet, and
+with `:Sidecar comments` or by opening the files. It rates every comment `major`, `minor`, or `nit`, so you can press
+`s` in the sidebar to see the major ones first. It only writes when there are no comments and no summary yet, and
 otherwise asks you to clear them first.
 
 To install it, link the copy your plugin manager already keeps up to date, e.g. with lazy.nvim for Claude Code (use

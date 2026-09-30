@@ -60,25 +60,40 @@ backslash `\\`, and a double quote `\"`.
 
 Keep ranges as small as the issue allows: the line where the problem is, or the few lines of one statement or block.
 
-## 4. Write the comment text
+## 4. Rate each comment
+
+Give every comment a `severity`, so the user can deal with the most important findings first. sidecar draws major
+comments in red and minor ones in yellow, and its comment list can group them by severity.
+
+| `severity` | Use it for                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| `"major"`  | Must be fixed before merging: bugs, security holes, data loss, crashes, broken behavior or contracts.  |
+| `"minor"`  | Should be fixed, but does not block: unhandled edge cases, missing tests, misleading names, slow code. |
+| `"nit"`    | Optional polish: style, wording, small readability tweaks, matters of taste.                           |
+
+Rate by the impact of the problem, not by how much work the fix is. When unsure between two levels, pick the lower
+one: a review where everything is major hides what matters.
+
+## 5. Write the comment text
 
 The `body` is plain text. sidecar wraps it at spaces inside a box about 80 columns wide.
 
 - One issue per comment. Two problems on the same line are two comments.
 - Start with what is wrong, then what to do about it. One to four short sentences.
-- Optionally begin with a label: `Bug:`, `Risk:`, `Nit:`, `Question:`.
+- Optionally begin with a label for the kind of issue: `Bug:`, `Risk:`, `Question:`. Don't write the severity in the
+  body (`Major:`, `Nit:`); sidecar shows it.
 - Don't repeat the file or line number; sidecar shows and exports them.
 - Write each comment so it makes sense alone. The user may export all comments as a numbered list and paste them into
   another agent session that has not seen your review.
 - Separate lines with `\n`. Use a blank line (`\n\n`) between paragraphs, and short code references in backticks.
 
-## 5. Optionally write a summary
+## 6. Optionally write a summary
 
 `summary` is one overall comment that is not tied to any code, for example the verdict of the review and what
-matters most. Leave the key out if there is nothing to say beyond the comments. It comes first in `:Sidecar export`,
+matters most, e.g. how many major comments there are. Leave the key out if there is nothing to say beyond the comments. It comes first in `:Sidecar export`,
 and saving one makes the export default to review feedback for an agent.
 
-## 6. Write the file
+## 7. Write the file
 
 The whole file is one JSON object:
 
@@ -89,15 +104,16 @@ The whole file is one JSON object:
 | `summary`  | string           | Optional. Leave the key out when there is no summary; never write `null` or `""`.         |
 
 Each comment has `id` (integer, unique; start at the `next_id` you read and count up), `path`, `start_line`,
-`end_line`, `col`, `body`, and `anchor_text` as described above. Numbers are JSON numbers, not strings. Never write
-`null` anywhere: sidecar rejects the whole file and shows none of its comments.
+`end_line`, `col`, `severity`, `body`, and `anchor_text` as described above. Numbers are JSON numbers, not strings,
+and `severity` is one of the three lowercase strings. Never write `null` anywhere: sidecar rejects the whole file and
+shows none of its comments.
 
 A complete file, written when `next_id` was `1`:
 
 ```json
 {
-    "next_id": 3,
-    "summary": "The retry loop works, but a failed last attempt is reported as success.\n\nFix the first comment before merging.",
+    "next_id": 4,
+    "summary": "The retry loop works, but a failed last attempt is reported as success.\n\nFix the major comment before merging.",
     "comments": [
         {
             "id": 1,
@@ -105,16 +121,28 @@ A complete file, written when `next_id` was `1`:
             "start_line": 42,
             "end_line": 45,
             "col": 2,
+            "severity": "major",
             "body": "Bug: the error of the last attempt is dropped, so callers get a nil error when every retry failed.\nReturn `lastErr` after the loop.",
             "anchor_text": "\tfor attempt := 0; attempt < maxRetries; attempt++ {"
         },
         {
             "id": 2,
+            "path": "internal/fetch/client.go",
+            "start_line": 30,
+            "end_line": 30,
+            "col": 12,
+            "severity": "minor",
+            "body": "Risk: the client has no timeout, so a server that stops answering blocks the caller forever.\nSet `Timeout` on the `http.Client`.",
+            "anchor_text": "\tclient := &http.Client{}"
+        },
+        {
+            "id": 3,
             "path": "README.md",
             "start_line": 12,
             "end_line": 12,
             "col": 1,
-            "body": "Nit: the default is 3 retries, not 5.",
+            "severity": "nit",
+            "body": "The default is 3 retries, not 5.",
             "anchor_text": "Requests are retried up to 5 times."
         }
     ]
@@ -126,10 +154,11 @@ Formatting doesn't matter; sidecar rewrites it the next time it saves. Read it b
 with `jq . <file>` or `python3 -m json.tool <file>` if one is installed, and that every `anchor_text` still matches
 its line.
 
-## 7. Tell the user
+## 8. Tell the user
 
-Say how many comments you wrote and which files they are in, and how to read them in Neovim:
+Say how many comments you wrote of each severity and which files they are in, and how to read them in Neovim:
 
-- `:Sidecar comments` lists every comment (in the sidebar, the quickfix list, Trouble, or the snacks picker).
+- `:Sidecar comments` lists every comment (in the sidebar, the quickfix list, Trouble, or the snacks picker). In the
+  sidebar, `s` groups them by severity, major first.
 - Opening a file draws its comments under the code. Run `:e` in a buffer that was already open to see them.
 - `:Sidecar export` copies the summary and all comments as text to paste into an agent.

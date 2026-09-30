@@ -96,6 +96,8 @@
 ---    Fold the directory under the cursor, or the directory that holds the line.
 ---@field toggle_reviewed (string | string[] | false)?
 ---    Toggle the reviewed mark of the file under the cursor.
+---@field sort (string | string[] | false)?
+---    Switch the comment list between file order and severity order.
 ---@field refresh (string | string[] | false)?
 ---    Reload the list.
 ---@field close (string | string[] | false)?
@@ -134,6 +136,8 @@
 ---    Open a file item or the target of a child line.
 ---@field toggle (fun(item: any))?
 ---    Toggle the reviewed mark of a file item.
+---@field sort (fun())?
+---    Change the order of the list. It must redraw the sidebar with `sidebar.update()`.
 ---@field refresh (fun())?
 ---    Reload the data of the view. It must redraw the sidebar with `sidebar.update()`.
 ---@field find (fun(bufnr: integer): string?)?
@@ -279,6 +283,11 @@
 ---@field column integer
 ---    The column the comment points at.
 
+---@alias sidecar.CommentSeverity
+---| "major" # Must be fixed, e.g. a bug. Drawn in red.
+---| "minor" # Should be fixed, but does not block. Drawn in yellow.
+---| "nit" # Optional polish. Comments without a severity are nits.
+
 ---@class sidecar.Comment
 ---    One review comment.
 ---@field id integer
@@ -295,3 +304,5 @@
 ---    The comment text. May span several lines.
 ---@field anchor_text string
 ---    The text of `start_line` when the comment was written. Used to detect stale comments.
+---@field severity sidecar.CommentSeverity?
+---    How important the comment is. Nil means `"nit"`.

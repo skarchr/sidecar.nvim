@@ -35,7 +35,7 @@ end
 ---
 ---@param name string The subcommand name, used in error messages.
 ---@param default fun(options: table): nil Runs when no argument is given.
----@param choices table<string, fun(): nil> Runs the function named by the argument.
+---@param choices table<string, fun(options: table): nil> Runs the function named by the argument.
 ---@return sidecar.Subcommand # The subcommand.
 local function _with_choices(name, default, choices)
     return {
@@ -57,13 +57,32 @@ local function _with_choices(name, default, choices)
                 return
             end
 
-            choice()
+            choice(options)
         end,
         complete = function(prefix)
             return vim.tbl_filter(function(word)
                 return vim.startswith(word, prefix)
             end, vim.tbl_keys(choices))
         end,
+    }
+end
+
+--- Get the code that `:[range]Sidecar comment` points at.
+---
+---@param options table The `:command` options.
+---@return sidecar.CommentRange? # The commented lines, or nil without a range.
+local function _get_comment_range(options)
+    if options.range == 0 then
+        return nil
+    end
+
+    -- Only trust the column of '< when the command came from a visual selection.
+    local from_visual = vim.fn.line("'<") == options.line1 and vim.fn.line("'>") == options.line2
+
+    return {
+        first_line = options.line1,
+        last_line = options.line2,
+        column = from_visual and vim.fn.col("'<") or 1,
     }
 end
 
@@ -122,20 +141,17 @@ local _SUBCOMMANDS = {
         require("sidecar").toggle_diff()
     end),
     comment = _with_choices("comment", function(options)
-        local range = nil
-
-        if options.range > 0 then
-            -- Only trust the column of '< when the command came from a visual selection.
-            local from_visual = vim.fn.line("'<") == options.line1 and vim.fn.line("'>") == options.line2
-            range = {
-                first_line = options.line1,
-                last_line = options.line2,
-                column = from_visual and vim.fn.col("'<") or 1,
-            }
-        end
-
-        require("sidecar").comment(range)
+        require("sidecar").comment(_get_comment_range(options))
     end, {
+        major = function(options)
+            require("sidecar").comment(_get_comment_range(options), "major")
+        end,
+        minor = function(options)
+            require("sidecar").comment(_get_comment_range(options), "minor")
+        end,
+        nit = function(options)
+            require("sidecar").comment(_get_comment_range(options), "nit")
+        end,
         delete = function()
             require("sidecar").delete_comment()
         end,

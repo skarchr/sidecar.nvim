@@ -99,6 +99,7 @@ Every option with its default:
                     open = { "<CR>", "l", "<Right>" },
                     collapse = { "h", "<Left>" },
                     toggle_reviewed = "<Space>",
+                    sort = "s",
                     refresh = "R",
                     close = "q",
                 },
@@ -229,6 +230,9 @@ checklist.sidebar ~
                                  the cursor there.
               `toggle_reviewed`  Toggle the reviewed mark of the file under
                                  the cursor, like |:Sidecar-toggle|.
+              `sort`             Switch the comment list between file
+                                 order and severity order. Does nothing in
+                                 the checklist.
               `refresh`          Reload the list.
               `close`            Close the sidebar.
 >lua
@@ -268,7 +272,13 @@ checklist.sidebar ~
     the text off the left and right edges of the window.
 
     The comment list shows the commented files the same way, each followed by
-    its comments as `L{line} {first line of text}`.
+    its comments as `L{line} {first line of text}`. The line number is red
+    for major comments and yellow for minor ones (see
+    |:Sidecar-comment-severity|). Press `s` (the `sort` key) to group the
+    comments by severity instead: `Major`, then `Minor`, then `Nit`, each
+    comment named `{file name}:L{line}`, in file and line order. Press it
+    again to go back to the files. The title says `by severity` while the
+    comments are grouped.
 
     Icons come from echasnovski/mini.icons or nvim-web-devicons when one of
     them is installed. An open directory shows `󰝰`, like the
@@ -529,7 +539,26 @@ COMMANDS                                                    *sidecar-commands*
     Comments show in a box below the code, titled with their lines (e.g.
     `L5` or `L2-3`). The top border points at the line above the box. When
     the first commented line no longer has the text it had, the title says
-    `stale` and the box uses `SidecarCommentStale`.
+    `stale` and uses `SidecarCommentStale`, and so does the border of a nit.
+
+                                                   *:Sidecar-comment-severity*
+:[range]Sidecar comment {severity}
+    Rate a comment by how important it is. {severity} is one of:
+        `major`   Must be fixed. Drawn with a red border
+                (`SidecarCommentMajor`).
+        `minor`   Should be fixed, but does not block. Drawn with a yellow
+                border (`SidecarCommentMinor`).
+        `nit`     Optional polish. Drawn like any other comment: a comment
+                without a severity is a nit.
+    Major and minor comments name their severity in the title, e.g.
+    `L5 · major`, and color their sign. Agents rate their comments with the
+    |sidecar-agent-skill|, so you can deal with the major ones first: group
+    them with the `sort` key of the sidebar (|sidecar-sidebar|).
+
+    Without a range, change the severity of the comment on the cursor line,
+    or write a new comment with {severity} when there is none. With a range,
+    write a new comment on those lines with {severity}. Editing a comment
+    with |:Sidecar-comment| keeps its severity.
 
 :Sidecar comment delete                              *:Sidecar-comment-delete*
     Delete the comment on the cursor line.
@@ -545,7 +574,9 @@ COMMANDS                                                    *sidecar-commands*
 :Sidecar comments
     Show every comment of the repository with
     |sidecar-config-checklist.provider|. When the sidebar shows the comments,
-    close it instead.
+    close it instead. In the quickfix list, major comments are errors and
+    minor comments warnings, so Trouble and the snacks picker show them as
+    such.
 
 :Sidecar comments clear                              *:Sidecar-comments-clear*
     Delete every comment and the summary of the repository, after asking with
@@ -571,9 +602,10 @@ COMMANDS                                                    *sidecar-commands*
 
     1. lua/foo.lua:10-14 (col 5)
        Rename this, it shadows the module.
-    2. lua/foo.lua:40 [stale: code moved]
+    2. lua/foo.lua:40 [major] [stale: code moved]
        Missing nil check.
 <
+    Major and minor comments name their severity in brackets. Nits don't.
     Comments and the summary are kept after exporting. Use
     |:Sidecar-comments-clear| to remove them.
 
@@ -662,9 +694,11 @@ sidecar.toggle_reviewed()                         *sidecar.toggle_reviewed()*
 sidecar.toggle_diff({bufnr})                          *sidecar.toggle_diff()*
     Show or hide the inline diff of {bufnr} (default: current buffer).
 
-sidecar.comment({range})                                  *sidecar.comment()*
+sidecar.comment({range}, {severity})                      *sidecar.comment()*
     Same as |:Sidecar-comment|. {range} is optional:
     `{ first_line = 2, last_line = 4, column = 1 }` (all 1-based).
+    {severity} is optional: `"major"`, `"minor"`, or `"nit"`. With it, it is
+    the same as |:Sidecar-comment-severity|.
 
 sidecar.delete_comment()                           *sidecar.delete_comment()*
     Same as |:Sidecar-comment-delete|.
@@ -729,9 +763,14 @@ HIGHLIGHTS                                                *sidecar-highlights*
 
 SidecarDiffAdd          Added and changed lines. Links to |hl-DiffAdd|.
 SidecarDiffDelete       Deleted lines. Links to |hl-DiffDelete|.
-SidecarComment          The comment sign. Links to `DiagnosticInfo`.
-SidecarCommentStale     The sign, border, and title of stale comments.
-                        Links to `DiagnosticWarn`.
+SidecarComment          The comment sign, and the line numbers in the
+                        comment list. Links to `DiagnosticInfo`.
+SidecarCommentStale     The title of stale comments, and the sign and
+                        border of stale nits. Links to `DiagnosticWarn`.
+SidecarCommentMajor     The border, title, sign, and line numbers of major
+                        comments. Links to `DiagnosticError`.
+SidecarCommentMinor     The border, title, sign, and line numbers of minor
+                        comments. Links to `DiagnosticWarn`.
 SidecarCommentBorder    The border of comment boxes. Links to
                         |hl-FloatBorder|.
 SidecarCommentTitle     The title of comment boxes. Links to |hl-FloatTitle|.
@@ -791,8 +830,9 @@ code review as sidecar comments, e.g. when you ask it to "review this branch
 and leave sidecar comments for me to read". The agent writes
 `<git-dir>/sidecar/comments.json` itself and never starts Neovim. Read the
 comments with |:Sidecar-comments| or by opening the files; run `:e` in a
-buffer that was already open. The agent only writes when there are no
-comments and no summary yet, and otherwise asks you to run
+buffer that was already open. The agent rates each comment `major`,
+`minor`, or `nit` (|:Sidecar-comment-severity|). The agent only writes when
+there are no comments and no summary yet, and otherwise asks you to run
 |:Sidecar-comments-clear| first.
 
 To install it, link the copy your plugin manager keeps up to date, e.g. with

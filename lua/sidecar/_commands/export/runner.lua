@@ -56,6 +56,12 @@ function M.format(comments, options, read_lines)
         local indent = string.rep(" ", #prefix)
         local lines = read_lines(comment.path)
         local heading = prefix .. _format_location(comment)
+        local severity = comments_runner.get_severity(comment)
+
+        -- Nits are the default, so only the severities above them are named.
+        if severity ~= "nit" then
+            heading = string.format("%s [%s]", heading, severity)
+        end
 
         if comments_runner.is_stale(comment, lines) then
             heading = heading .. " [stale: code moved]"

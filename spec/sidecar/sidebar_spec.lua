@@ -664,16 +664,24 @@ describe("sidebar", function()
         ---
         ---@param range sidecar.CommentRange The commented code.
         ---@param text string The comment text.
-        local function _add_comment(range, text)
-            require("sidecar").comment(range)
+        ---@param severity sidecar.CommentSeverity? The severity of the comment.
+        local function _add_comment(range, text, severity)
+            require("sidecar").comment(range, severity)
             vim.cmd.stopinsert()
             vim.api.nvim_buf_set_lines(0, 0, -1, false, { text })
             vim.cmd.write()
         end
 
         before_each(function()
+            require("sidecar._commands.comment.sidebar").reset()
             vim.cmd.edit(vim.fs.joinpath(root, "lua/sidecar/two.lua"))
             _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Rename this.")
+        end)
+
+        after_each(function()
+            -- Unlike the checklist, the comment list stays open after a test. Close it, or a test that
+            -- leaves the cursor in it leaves a window that the next test cannot edit a file in.
+            sidebar.close()
         end)
 
         it("shows every comment under its file", function()
@@ -716,6 +724,83 @@ describe("sidebar", function()
                 "   └╴two.lua 1",
                 "     └╴L1 Rename this.",
             }, _get_lines())
+        end)
+
+        it("colors the lines of major and minor comments by severity", function()
+            vim.cmd.edit(vim.fs.joinpath(root, "lua/sidecar/one.lua"))
+            _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Crashes.", "major")
+            vim.cmd.edit(vim.fs.joinpath(root, "src/new.lua"))
+            _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Slow.", "minor")
+
+            vim.cmd("Sidecar comments")
+
+            assert.equal("SidecarCommentMajor", _get_status_highlight("L1 Crashes.", "L1"))
+            assert.equal("SidecarCommentMinor", _get_status_highlight("L1 Slow.", "L1"))
+            assert.equal("SidecarComment", _get_status_highlight("L1 Rename this.", "L1"))
+        end)
+
+        it("groups the comments by severity with s, most important first, and by file again", function()
+            vim.cmd.edit(vim.fs.joinpath(root, "lua/sidecar/one.lua"))
+            _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Crashes.", "major")
+            vim.cmd.edit(vim.fs.joinpath(root, "src/new.lua"))
+            _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Also crashes.", "major")
+            vim.cmd("Sidecar comments")
+            _go_to("Crashes.")
+
+            _press("s")
+
+            assert.same({
+                " Sidecar comments  3 by severity",
+                "",
+                _root_line(root),
+                " ├╴Major 2",
+                " │ ├╴one.lua:L1 Crashes.",
+                " │ └╴new.lua:L1 Also crashes.",
+                " └╴Nit 1",
+                "   └╴two.lua:L1 Rename this.",
+            }, _get_lines())
+            assert.equal("SidecarCommentMajor", _get_status_highlight("Major 2", "Major"))
+            assert.equal("SidecarCommentMajor", _get_status_highlight("one.lua:L1", "one.lua:L1"))
+            assert.equal("SidecarComment", _get_status_highlight("Nit 1", "Nit"))
+
+            _press("s")
+
+            assert.same({
+                " Sidecar comments  3",
+                "",
+                _root_line(root),
+                " ├╴▼ lua/sidecar",
+                " │ ├╴one.lua 1",
+                " │ │ └╴L1 Crashes.",
+                " │ └╴two.lua 1",
+                " │   └╴L1 Rename this.",
+                " └╴▼ src",
+                "   └╴new.lua 1",
+                "     └╴L1 Also crashes.",
+            }, _get_lines())
+        end)
+
+        it("jumps to a comment grouped by severity with <CR>", function()
+            vim.cmd.edit(vim.fs.joinpath(root, "lua/sidecar/one.lua"))
+            _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Crashes.", "major")
+            vim.cmd("Sidecar comments")
+            _go_to("Crashes.")
+            _press("s")
+            _go_to("two.lua:L1")
+
+            _press("<CR>")
+
+            assert.equal("lua/sidecar/two.lua", _current_file(root))
+        end)
+
+        it("does nothing on s in the checklist", function()
+            require("sidecar").review()
+            local lines = _get_lines()
+            _go_to("one.lua")
+
+            _press("s")
+
+            assert.same(lines, _get_lines())
         end)
 
         it("closes with :Sidecar comments and switches from the checklist", function()

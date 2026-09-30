@@ -13,6 +13,18 @@ M.NAMESPACE = vim.api.nvim_create_namespace("sidecar_comment")
 
 local _FILE = "comments.json"
 
+--- The severities a comment can have, most important first. A comment without one is a nit.
+---@type sidecar.CommentSeverity[]
+M.SEVERITIES = { "major", "minor", "nit" }
+
+--- The highlight group of each severity that has its own color. Nits use the default colors.
+---@type table<sidecar.CommentSeverity, string>
+local _SEVERITY_HIGHLIGHTS = { major = "SidecarCommentMajor", minor = "SidecarCommentMinor" }
+
+--- The quickfix item type of each severity that has one, so Trouble and snacks show it as a diagnostic.
+---@type table<sidecar.CommentSeverity, string>
+local _SEVERITY_TYPES = { major = "E", minor = "W" }
+
 ---@class sidecar._CommentData
 ---@field next_id integer The id of the next new comment.
 ---@field comments sidecar.Comment[] Every comment of the repository.
@@ -113,6 +125,10 @@ local function _find_invalid_field(comment)
         if type(comment[name]) ~= "string" then
             return name, comment[name], "a string"
         end
+    end
+
+    if comment.severity ~= nil and not vim.list_contains(M.SEVERITIES, comment.severity) then
+        return "severity", comment.severity, '"major", "minor", or "nit"'
     end
 
     return nil
@@ -290,6 +306,22 @@ function M.read_lines(root, path)
     return vim.fn.readfile(absolute)
 end
 
+--- Get the severity of a comment.
+---
+---@param comment sidecar.Comment The comment.
+---@return sidecar.CommentSeverity # The severity. `"nit"` when the comment has none.
+function M.get_severity(comment)
+    return comment.severity or "nit"
+end
+
+--- Get the highlight group of the severity of a comment.
+---
+---@param comment sidecar.Comment The comment.
+---@return string? # The group, or nil for a nit, which uses the default colors.
+function M.get_severity_highlight(comment)
+    return _SEVERITY_HIGHLIGHTS[M.get_severity(comment)]
+end
+
 --- Check whether the code a comment points at has changed since it was written.
 ---
 ---@param comment sidecar.Comment The comment.
@@ -463,20 +495,17 @@ end
 local function _to_box(comment, stale, pointer, width, tabstop)
     local settings = require("sidecar._core.configuration").DATA.comment
     local characters = type(settings.border) == "string" and _BORDERS[settings.border] or _BORDERS.rounded
-    local border_highlight = stale and "SidecarCommentStale" or "SidecarCommentBorder"
+    local severity_highlight = M.get_severity_highlight(comment)
+    -- The severity color wins over the stale color, which the title still shows.
+    local border_highlight = severity_highlight or (stale and "SidecarCommentStale" or "SidecarCommentBorder")
+    local title_highlight = stale and "SidecarCommentStale" or severity_highlight or "SidecarCommentTitle"
     local lines = comment.start_line == comment.end_line and tostring(comment.start_line)
         or string.format("%d-%d", comment.start_line, comment.end_line)
-    local title = string.format(" L%s%s ", lines, stale and " · stale" or "")
+    local severity = severity_highlight and " · " .. M.get_severity(comment) or ""
+    local title = string.format(" L%s%s%s ", lines, severity, stale and " · stale" or "")
 
     local box = {
-        _to_top_border(
-            characters,
-            width,
-            pointer,
-            title,
-            border_highlight,
-            stale and "SidecarCommentStale" or "SidecarCommentTitle"
-        ),
+        _to_top_border(characters, width, pointer, title, border_highlight, title_highlight),
     }
 
     for _, text in ipairs(_wrap(comment.body, width - 2, tabstop)) do
@@ -523,7 +552,7 @@ local function _draw(bufnr, path, comments)
             local start_row = math.min(comment.start_line, line_count) - 1
             local end_row = math.max(math.min(comment.end_line, line_count) - 1, start_row)
             local stale = M.is_stale(comment, lines)
-            local highlight = stale and "SidecarCommentStale" or "SidecarComment"
+            local highlight = M.get_severity_highlight(comment) or (stale and "SidecarCommentStale" or "SidecarComment")
             -- The box points at the first character of the line right above it.
             local indent = lines[end_row + 1]:match("^%s*"):gsub("\t", string.rep(" ", tabstop))
             local pointer = #indent
@@ -622,11 +651,27 @@ local function _get_current_file()
     return bufnr, root, path
 end
 
+--- Get the value to save as the severity of a comment. Nits are saved without one.
+---
+---@param severity sidecar.CommentSeverity? The severity.
+---@return sidecar.CommentSeverity? # The severity, or nil for a nit.
+local function _to_saved_severity(severity)
+    return severity ~= "nit" and severity or nil
+end
+
 --- Write a comment about some code, or edit the comment on the cursor line.
 ---
 ---@param range sidecar.CommentRange? The code to comment on. Defaults to the
 ---    cursor position, and then edits the comment already on that line.
-function M.comment(range)
+---@param severity sidecar.CommentSeverity? The severity of a new comment. Without a range,
+---    changes the severity of the comment on the cursor line instead of editing it.
+function M.comment(range, severity)
+    if severity ~= nil and not vim.list_contains(M.SEVERITIES, severity) then
+        _error(string.format('Unknown comment severity "%s". Expected "major", "minor", or "nit".', tostring(severity)))
+
+        return
+    end
+
     local bufnr, root, path = _get_current_file()
 
     if not bufnr or not root or not path then
@@ -649,6 +694,16 @@ function M.comment(range)
         range = { first_line = cursor[1], last_line = cursor[1], column = cursor[2] + 1 }
     end
 
+    if existing and severity then
+        existing.severity = _to_saved_severity(severity)
+
+        if _save(root, data) then
+            M.render(bufnr)
+        end
+
+        return
+    end
+
     local line_count = vim.api.nvim_buf_line_count(bufnr)
 
     if range.first_line < 1 or range.last_line > line_count or range.first_line > range.last_line then
@@ -667,11 +722,13 @@ function M.comment(range)
     local anchor_text = vim.api.nvim_buf_get_lines(bufnr, range.first_line - 1, range.first_line, false)[1]
     local editor_row = (existing and existing.end_line or range.last_line) - 1
     local initial = existing and vim.split(existing.body, "\n", { plain = true }) or {}
+    local shown_severity = _to_saved_severity(severity or (existing and existing.severity))
 
     editor.open({
         window = vim.api.nvim_get_current_win(),
         row = math.min(editor_row, line_count - 1),
         lines = initial,
+        title = shown_severity and string.format(" Sidecar %s comment (:w save, q cancel) ", shown_severity) or nil,
         on_save = function(body)
             -- Read again: comments may have changed while the editor was open.
             local latest = _load_synced(root)
@@ -705,6 +762,7 @@ function M.comment(range)
                     col = range.column,
                     body = body,
                     anchor_text = anchor_text,
+                    severity = _to_saved_severity(severity),
                 })
                 latest.next_id = latest.next_id + 1
             end
@@ -885,6 +943,7 @@ function M.list()
             end_lnum = comment.end_line,
             col = comment.col,
             text = vim.split(comment.body, "\n", { plain = true })[1],
+            type = _SEVERITY_TYPES[M.get_severity(comment)],
             user_data = { sidecar = { root = root, path = comment.path } },
         })
     end

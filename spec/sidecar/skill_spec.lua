@@ -95,6 +95,17 @@ describe("sidecar-comments skill", function()
         assert.is_true(#lines < 500)
     end)
 
+    it("rates every comment of the example with a severity sidecar knows", function()
+        local example = vim.json.decode(table.concat(_get_json_example(lines), "\n"))
+
+        for _, comment in ipairs(example.comments) do
+            assert(
+                vim.list_contains(comment_runner.SEVERITIES, comment.severity),
+                string.format("Comment %d has the severity %s.", comment.id, vim.inspect(comment.severity))
+            )
+        end
+    end)
+
     describe("example", function()
         local root
         local messages

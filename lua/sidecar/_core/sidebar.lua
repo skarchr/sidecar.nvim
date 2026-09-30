@@ -480,6 +480,14 @@ local _ACTIONS = {
             end
         end,
     },
+    sort = {
+        desc = "Switch the comment list between file order and severity order.",
+        callback = function()
+            if _VIEW and _VIEW.sort then
+                _VIEW.sort()
+            end
+        end,
+    },
     refresh = {
         desc = "Reload the sidebar.",
         callback = function()
