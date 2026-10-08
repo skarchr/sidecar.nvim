@@ -152,6 +152,19 @@ describe("comments", function()
         assert.same({ [2] = _box("├─ L2-3 ", { "Rename these.", "They shadow globals." }) }, _get_drawn(0))
     end)
 
+    it("lets other plugins forget the editor buffer when it is saved with :w", function()
+        -- e.g. a markdown language server or linter that reports diagnostics in the editor.
+        local namespace = vim.api.nvim_create_namespace("sidecar_test_editor_diagnostics")
+
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        local editor = vim.api.nvim_get_current_buf()
+        vim.diagnostic.set(namespace, editor, { { lnum = 0, col = 0, message = "Spelling." } })
+        _type_and_save({ "Fine." })
+
+        assert.is_false(vim.api.nvim_buf_is_valid(editor))
+        assert.same({}, vim.diagnostic.get(nil, { namespace = namespace }))
+    end)
+
     it("comments on the cursor line from the command", function()
         vim.api.nvim_win_set_cursor(0, { 3, 6 })
 

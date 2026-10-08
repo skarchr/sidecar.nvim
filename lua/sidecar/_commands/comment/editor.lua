@@ -122,8 +122,11 @@ function M.open(options)
         report_closed(true)
     end
 
+    -- `save` wipes the buffer. Without `nested`, its BufWipeout autocommands would not run, and plugins
+    -- that track buffers (e.g. vim.diagnostic) would keep the wiped buffer number around.
     vim.api.nvim_create_autocmd("BufWriteCmd", {
         buffer = bufnr,
+        nested = true,
         desc = "Sidecar: Save the comment.",
         callback = save,
     })
