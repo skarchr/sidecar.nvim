@@ -152,6 +152,108 @@ describe("comments", function()
         assert.same({ [2] = _box("├─ L2-3 ", { "Rename these.", "They shadow globals." }) }, _get_drawn(0))
     end)
 
+    it("toggles comment boxes from the command and mapping while keeping signs and saved comments", function()
+        require("sidecar").comment({ first_line = 1, last_line = 2, column = 1 }, "major")
+        _type_and_save({ "Keep this." })
+        local drawn = _get_drawn(0)
+        local signs = _get_signs(0)
+        local saved = vim.fn.readfile(root .. "/.git/sidecar/comments.json")
+
+        vim.cmd("Sidecar comments toggle")
+
+        assert.same({}, _get_drawn(0))
+        assert.same(signs, _get_signs(0))
+        assert.same(saved, vim.fn.readfile(root .. "/.git/sidecar/comments.json"))
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarToggleComments)"), "x", false)
+
+        assert.same(drawn, _get_drawn(0))
+        assert.same(signs, _get_signs(0))
+        assert.same(saved, vim.fn.readfile(root .. "/.git/sidecar/comments.json"))
+    end)
+
+    it("keeps boxes hidden through refreshes, edits, and buffer writes", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Original." })
+        require("sidecar").toggle_comments()
+        require("sidecar").refresh_comments()
+        require("sidecar").comment()
+        _type_and_save({ "Updated." })
+        vim.cmd.write()
+
+        assert.same({}, _get_drawn(0))
+        assert.same({ [0] = { text = "c", highlight = "SidecarComment" } }, _get_signs(0))
+        require("sidecar").toggle_comments()
+        assert.same({ [0] = _box("├─ L1 ", { "Updated." }) }, _get_drawn(0))
+    end)
+
+    it("tracks unsaved line changes while toggling hidden comments", function()
+        require("sidecar").comment({ first_line = 2, last_line = 3, column = 1 })
+        _type_and_save({ "Moved." })
+        vim.api.nvim_buf_set_lines(0, 0, 0, false, { "-- inserted" })
+        require("sidecar").toggle_comments()
+        vim.api.nvim_buf_set_lines(0, 0, 0, false, { "-- another" })
+        require("sidecar").toggle_comments()
+
+        assert.same({ [4] = _box("├─ L4-5 ", { "Moved." }) }, _get_drawn(0))
+        vim.cmd.write()
+        assert.same({ 4, 5 }, { _get_saved(root)[1].start_line, _get_saved(root)[1].end_line })
+    end)
+
+    it("toggles all buffers and keeps reopened files hidden", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "First." })
+        local first = vim.api.nvim_get_current_buf()
+        repo.write(root, "other.lua", { "return 2" })
+        vim.cmd.edit(root .. "/other.lua")
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Other." })
+
+        vim.cmd("Sidecar comments toggle")
+
+        assert.same({}, _get_drawn(first))
+        assert.same({}, _get_drawn(0))
+        assert.same({ [0] = { text = "c", highlight = "SidecarComment" } }, _get_signs(first))
+        assert.same({ [0] = { text = "c", highlight = "SidecarComment" } }, _get_signs(0))
+        local other = vim.api.nvim_get_current_buf()
+        vim.api.nvim_buf_delete(first, { force = true })
+        vim.cmd.edit(path)
+        assert.same({}, _get_drawn(0))
+        assert.same({ [0] = { text = "c", highlight = "SidecarComment" } }, _get_signs(0))
+
+        require("sidecar").toggle_comments()
+
+        assert.same({ [0] = _box("├─ L1 ", { "First." }) }, _get_drawn(0))
+        assert.same({ [0] = _box("├─ L1 ", { "Other." }) }, _get_drawn(other))
+    end)
+
+    it("applies hidden visibility to newly opened files and toggles from non-file buffers", function()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "Saved." })
+        vim.cmd("silent! %bwipeout!")
+        vim.cmd.enew()
+        vim.bo.buftype = "nofile"
+
+        require("sidecar").toggle_comments()
+        vim.cmd.edit(path)
+
+        assert.same({}, _get_drawn(0))
+        assert.same({ [0] = { text = "c", highlight = "SidecarComment" } }, _get_signs(0))
+        require("sidecar").toggle_comments()
+        assert.same({ [0] = _box("├─ L1 ", { "Saved." }) }, _get_drawn(0))
+    end)
+
+    it("can hide boxes before adding the first comment", function()
+        require("sidecar").toggle_comments()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "New." })
+
+        assert.same({}, _get_drawn(0))
+        assert.same({ [0] = { text = "c", highlight = "SidecarComment" } }, _get_signs(0))
+        require("sidecar").toggle_comments()
+        assert.same({ [0] = _box("├─ L1 ", { "New." }) }, _get_drawn(0))
+    end)
+
     it("lets other plugins forget the editor buffer when it is saved with :w", function()
         -- e.g. a markdown language server or linter that reports diagnostics in the editor.
         local namespace = vim.api.nvim_create_namespace("sidecar_test_editor_diagnostics")

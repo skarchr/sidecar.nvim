@@ -61,7 +61,9 @@ describe(":Sidecar", function()
     it("completes subcommand arguments", function()
         assert.same({ "delete" }, vim.fn.getcompletion("Sidecar comment d", "cmdline"))
         assert.same({ "summary" }, vim.fn.getcompletion("Sidecar comment s", "cmdline"))
-        assert.same({ "clear" }, vim.fn.getcompletion("Sidecar comments ", "cmdline"))
+        local comments = vim.fn.getcompletion("Sidecar comments ", "cmdline")
+        table.sort(comments)
+        assert.same({ "clear", "toggle" }, comments)
         assert.same({ "notes" }, vim.fn.getcompletion("Sidecar export n", "cmdline"))
     end)
 
@@ -88,6 +90,7 @@ describe(":Sidecar", function()
             "SidecarToggleDiff",
             "SidecarComment",
             "SidecarCommentDelete",
+            "SidecarToggleComments",
             "SidecarSummary",
             "SidecarExport",
         }) do

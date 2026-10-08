@@ -578,6 +578,13 @@ COMMANDS                                                    *sidecar-commands*
     minor comments warnings, so Trouble and the snacks picker show them as
     such.
 
+:Sidecar comments toggle                            *:Sidecar-comments-toggle*
+    Show or hide comment boxes in all buffers, including files opened later.
+    Keep the gutter signs (normally `c`) visible and all comments saved.
+    Boxes start visible, and stay hidden through refreshes, comment edits,
+    buffer writes, and reopening files until toggled again. The comments
+    list and exports still include hidden comments.
+
 :Sidecar comments clear                              *:Sidecar-comments-clear*
     Delete every comment and the summary of the repository, after asking with
     |vim.ui.select()|. "No" is the first choice, so pressing <CR> right away
@@ -643,6 +650,9 @@ sidecar defines these mappings but never binds them to keys. See
 
 <Plug>(SidecarComments)                              *<Plug>(SidecarComments)*
     Normal mode. Same as |:Sidecar-comments|.
+
+<Plug>(SidecarToggleComments)                  *<Plug>(SidecarToggleComments)*
+    Normal mode. Same as |:Sidecar-comments-toggle|.
 
 <Plug>(SidecarExport)                                  *<Plug>(SidecarExport)*
     Normal mode. Same as |:Sidecar-export|.
@@ -711,6 +721,9 @@ sidecar.list_comments()                             *sidecar.list_comments()*
 
 sidecar.clear_comments()                           *sidecar.clear_comments()*
     Same as |:Sidecar-comments-clear|.
+
+sidecar.toggle_comments()                        *sidecar.toggle_comments()*
+    Same as |:Sidecar-comments-toggle|.
 
 sidecar.refresh_comments({bufnr})                *sidecar.refresh_comments()*
     Draw the saved comments of {bufnr} (default: current buffer) again.

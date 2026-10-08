@@ -162,6 +162,9 @@ local _SUBCOMMANDS = {
     comments = _with_choices("comments", function()
         require("sidecar").list_comments()
     end, {
+        toggle = function()
+            require("sidecar").toggle_comments()
+        end,
         clear = function()
             require("sidecar").clear_comments()
         end,
@@ -263,6 +266,10 @@ end, { desc = "Sidecar: Show or hide every review comment." })
 vim.keymap.set("n", "<Plug>(SidecarExport)", function()
     require("sidecar").export()
 end, { desc = "Sidecar: Copy the summary and all comments for the agent." })
+
+vim.keymap.set("n", "<Plug>(SidecarToggleComments)", function()
+    require("sidecar").toggle_comments()
+end, { desc = "Sidecar: Show or hide comment boxes while keeping the gutter signs." })
 
 -- Draw saved comments when a file opens. Stay cheap: only load the plugin
 -- when the repository actually has sidecar comments.

@@ -122,6 +122,12 @@ function M.clear_comments()
     require("sidecar._commands.comment.runner").clear()
 end
 
+--- Show or hide comment boxes in all buffers while keeping the gutter signs.
+function M.toggle_comments()
+    _initialize()
+    require("sidecar._commands.comment.runner").toggle()
+end
+
 --- Draw the saved comments of a buffer again.
 ---
 ---@param bufnr integer? The buffer. Defaults to the current buffer.

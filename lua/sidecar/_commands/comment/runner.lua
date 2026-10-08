@@ -42,6 +42,9 @@ local _SEVERITY_TYPES = { major = "E", minor = "W" }
 ---@type table<integer, sidecar._CommentBuffer>
 local _BUFFERS = {}
 
+--- Whether comment boxes are hidden in every buffer. Signs remain visible.
+local _HIDDEN = false
+
 ---@type integer? The quickfix list that shows the comments.
 local _LIST_ID = nil
 
@@ -533,8 +536,9 @@ end
 ---@param bufnr integer The buffer. It may be a copy of the file, e.g. a picker preview.
 ---@param path string The file path relative to the repository root.
 ---@param comments sidecar.Comment[] Every comment of the repository. Only those on `path` are drawn.
+---@param hidden boolean Whether to hide the comment boxes.
 ---@return table<integer, sidecar._CommentMarks> # The extmarks of each drawn comment id.
-local function _draw(bufnr, path, comments)
+local function _draw(bufnr, path, comments, hidden)
     require("sidecar._core.highlight").define()
     vim.api.nvim_buf_clear_namespace(bufnr, M.NAMESPACE, 0, -1)
 
@@ -564,7 +568,7 @@ local function _draw(bufnr, path, comments)
                     end_right_gravity = true,
                 }),
                 display = vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, end_row, 0, {
-                    virt_lines = _to_box(comment, stale, pointer, width, tabstop),
+                    virt_lines = not hidden and _to_box(comment, stale, pointer, width, tabstop) or nil,
                     -- The sign sits on the line the comment is drawn under.
                     sign_text = sign or nil,
                     sign_hl_group = sign and highlight or nil,
@@ -605,8 +609,31 @@ function M.render(bufnr)
     -- Draw from the saved positions. They match the file on disk, which is
     -- what the buffer holds after it is (re)loaded. Positions of edits are
     -- saved when the buffer is written.
-    _BUFFERS[bufnr] = { root = root, path = path, marks = _draw(bufnr, path, data.comments) }
+    _BUFFERS[bufnr] = { root = root, path = path, marks = _draw(bufnr, path, data.comments, _HIDDEN) }
     _track_writes(bufnr, root)
+end
+
+--- Show or hide comment boxes in all buffers, keeping their signs and tracked positions.
+function M.toggle()
+    _HIDDEN = not _HIDDEN
+
+    ---@type table<string, sidecar._CommentData>
+    local repositories = {}
+
+    -- Synchronize every repository before redrawing any of its buffers.
+    for bufnr, tracked in pairs(_BUFFERS) do
+        if vim.api.nvim_buf_is_valid(bufnr) and not repositories[tracked.root] then
+            repositories[tracked.root] = _load_synced(tracked.root)
+        end
+    end
+
+    for bufnr, tracked in pairs(_BUFFERS) do
+        local data = repositories[tracked.root]
+
+        if data and vim.api.nvim_buf_is_loaded(bufnr) then
+            tracked.marks = _draw(bufnr, tracked.path, data.comments, _HIDDEN)
+        end
+    end
 end
 
 --- Find the comment that covers a line.

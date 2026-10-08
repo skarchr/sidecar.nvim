@@ -116,6 +116,7 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 | `:Sidecar comment delete`            | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
 | `:Sidecar comment summary`           | `<Plug>(SidecarSummary)`        | Write or edit the overall review summary.                      |
 | `:Sidecar comments`                  | `<Plug>(SidecarComments)`       | Show or hide every comment (sidebar, quickfix, Trouble, ...).  |
+| `:Sidecar comments toggle`           | `<Plug>(SidecarToggleComments)` | Show or hide comment boxes in all buffers; keep gutter signs.  |
 | `:Sidecar comments clear`            |                                 | Delete every comment and the summary (asks first).             |
 | `:Sidecar export [lens]`             | `<Plug>(SidecarExport)`         | Copy the summary and all comments as agent feedback or notes.  |
 
