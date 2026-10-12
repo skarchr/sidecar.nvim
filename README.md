@@ -2,16 +2,24 @@
 
 Review an AI agent's changes without leaving Neovim.
 
-- **Checklist**: every changed, added, deleted, renamed and untracked file in the quickfix list (or
+- **Checklist**: every changed, added, deleted, renamed and untracked file in a sidebar (or the quickfix list,
   [trouble.nvim](https://github.com/folke/trouble.nvim), or the [snacks.nvim](https://github.com/folke/snacks.nvim)
   picker). Reviewed files stay checked until their content changes.
 - **Inline diff**: every hunk of a file at once. Deleted lines show as virtual lines above the new code and stay
-  visible while you move. No gitsigns needed.
-- **Comments**: notes attached to a file, a line range and a column, drawn in a box under the code (never in it)
-  with a `c` in the sign column. Rate them `major` (red border), `minor` (yellow), or `nit` (the default), and group
-  them by severity in the sidebar. Export them all as one block to paste into the agent.
+  visible while you move.
+- **Comments**: notes attached to a file, a line range and a column, drawn in a box under the code with a `c` in the
+  sign column. Rate them `major` (red border), `minor` (yellow), or `nit` (the default), and group them by severity in
+  the sidebar. Export them all as one block to paste into the agent.
 
-Changes are compared to `HEAD` (staged, unstaged and untracked). Needs Neovim 0.10+ and `git`.
+Changes are compared to `HEAD` (staged, unstaged and untracked). Review data is stored in the repository's git
+directory, so it never shows up in `git status` and every worktree has its own.
+
+## Requirements
+
+- Neovim 0.10+
+- `git`
+- Optional: [mini.icons](https://github.com/echasnovski/mini.icons) or
+  [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) for file icons in the sidebar
 
 ## Installation
 
@@ -23,33 +31,92 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 No `setup()` call is needed, and the plugin loads itself lazily.
 
-By default the checklist and the comments show in a sidebar on the right: the changed files as a tree, like lazygit,
-each with a reviewed mark at the right edge (or before the file with `sidebar = { mark_position = "left" }`). A file
-still to review shows `—`, or its hunk count with `sidebar = { pending_mark = "hunks" }` (`4`) or `"progress"` (`2/4`,
-counting staged hunks with `stage_reviewed`). The sidebar moves around like the snacks.nvim explorer: `j`/`k` (or the arrow keys) move between the
-repository folder and the last file and wrap around at either end, `l`, `<Right>`, or `<CR>` opens a
-file (or folds a folder), `h` or `<Left>` folds the folder under or around the cursor, `<Space>` toggles the reviewed
-mark, `s` groups the comments by severity (and back), `R` reloads, and `q` closes it. `<Plug>(SidecarChecklist)`
-toggles it. Icons show when [mini.icons](https://github.com/echasnovski/mini.icons) or
-[nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) is installed. See
-`:help sidecar-config-checklist.sidebar` to move it to the left (`sidebar = { position = "left" }`) or change its keys.
-With [bufferline.nvim](https://github.com/akinsho/bufferline.nvim), add `{ filetype = "sidecar" }` to its `offsets`
-so the tabs start next to the sidebar instead of above it (see `:help sidecar-sidebar`).
+## Configuration
 
-To use the quickfix list instead (the default before the sidebar existed):
+sidecar works without configuration. To change a setting, set `vim.g.sidecar_configuration` before the plugin is
+used, or call `require("sidecar").setup()` at any time. Both take the same table, and missing keys keep their
+defaults. Run `:checkhealth sidecar` to validate your settings, and see `:help sidecar-configuration` for details on
+each option.
+
+<details><summary>Default Options</summary>
 
 ```lua
-vim.g.sidecar_configuration = { checklist = { provider = "quickfix" } }
+{
+    checklist = {
+        -- Where lists are shown: "sidebar", "quickfix", "trouble", or "snacks".
+        provider = "sidebar",
+        -- Stage a file when you mark it reviewed, unstage it when you clear the mark.
+        stage_reviewed = false,
+        -- How similar, in percent, a moved file must be to count as renamed.
+        -- A repository overrides it with `git config sidecar.renameThreshold`.
+        rename_threshold = 50,
+        sidebar = {
+            -- "left" or "right".
+            position = "right",
+            width = 40,
+            -- Where the reviewed mark goes: "left" (before the file) or "right" (window edge).
+            mark_position = "right",
+            -- The mark of a file still to review: "dash" (`—`), "hunks" (`4`), or "progress" (`2/4`).
+            pending_mark = "dash",
+            -- A key, a list of keys, or `false` to remove the action.
+            keys = {
+                down = { "j", "<Down>" },
+                up = { "k", "<Up>" },
+                open = { "<CR>", "l", "<Right>" },
+                collapse = { "h", "<Left>" },
+                toggle_reviewed = "<Space>",
+                sort = "s", -- Comments in file order or by severity.
+                refresh = "R",
+                close = "q",
+            },
+        },
+        -- Extra `snacks.picker.Config` options, used when `provider` is "snacks".
+        snacks = {},
+    },
+    diff = {
+        -- Milliseconds to wait after you stop typing before the inline diff is redrawn.
+        debounce_ms = 150,
+    },
+    comment = {
+        -- The border of the comment editor and comment boxes.
+        border = "rounded",
+        -- The maximum width of the comment editor and comment boxes.
+        width = 80,
+        -- The height of the comment editor.
+        height = 6,
+        -- The height of the review summary editor.
+        summary_height = 20,
+        -- The sign column mark of a comment, or `false` for none.
+        sign = "c",
+        -- When to ask for the review summary: "done", "export", or "never".
+        summary_prompt = "done",
+    },
+    export = {
+        -- The line above the numbered comments, one per export lens.
+        header = {
+            review = "Please address these review comments:",
+            notes = "Notes on things to improve:",
+        },
+        -- Include the commented lines in a code block under each comment.
+        include_snippet = false,
+        -- The register that receives the export.
+        register = "+",
+    },
+}
 ```
 
-See `:help sidecar-configuration` for every setting, for example to use Trouble:
+</details>
+
+### Examples
+
+Use the quickfix list, Trouble, or the snacks picker instead of the sidebar:
 
 ```lua
-vim.g.sidecar_configuration = { checklist = { provider = "trouble" } }
+vim.g.sidecar_configuration = { checklist = { provider = "quickfix" } } -- or "trouble"
 ```
 
-Or the snacks picker. It closes when you pick a file, so bind `<Plug>(SidecarChecklist)` to bring it back. The picker
-has a `sidecar_toggle_reviewed` action you can bind (see `:help sidecar-config-checklist.snacks`):
+The snacks picker closes when you pick a file, so bind `<Plug>(SidecarChecklist)` to bring it back. It has a
+`sidecar_toggle_reviewed` action you can bind:
 
 ```lua
 vim.g.sidecar_configuration = {
@@ -60,47 +127,22 @@ vim.g.sidecar_configuration = {
 }
 ```
 
-To stage files as you review them, like lazygit, turn on `stage_reviewed`. Marking a file reviewed stages it,
-clearing the mark unstages it, and a file whose changes are all staged (e.g. hunk by hunk with gitsigns) is reviewed
-(see `:help sidecar-config-checklist.stage_reviewed`):
+Stage files as you review them, like lazygit. A file whose changes are all staged (e.g. hunk by hunk with gitsigns)
+counts as reviewed:
 
 ```lua
 vim.g.sidecar_configuration = { checklist = { stage_reviewed = true } }
 ```
 
-Git counts a moved file as renamed when at least half of it is unchanged. To find renames with more changes in a
-repository, lower the threshold in its git config, or set `checklist.rename_threshold` for every repository (see
-`:help sidecar-config-checklist.rename_threshold`):
+Find renames with more changes in one repository by lowering its rename threshold:
 
 ```sh
 git config sidecar.renameThreshold 30
 ```
 
-To review a whole branch, e.g. a rebased feature branch against `main` with a clean working tree, run
-`:Sidecar review main` (or any hash, tag, or branch). The checklist and the inline diffs then compare with that commit:
-every change since it, committed or not. Marking a file reviewed never stages it, and each base commit keeps its own
-marks. `:Sidecar review pick` lets you choose the commit instead from the newest commits, newest first, marked `○` not
-pushed, `●` pushed, `◆` in another branch you branched off from, and `✓` in main, with the merge-base with the main
-branch labelled. A plain `:Sidecar review` with nothing uncommitted offers the same choice.
-
-sidecar never creates key mappings. A suggested set:
-
-```lua
-vim.keymap.set("n", "]r", "<Plug>(SidecarNext)")
-vim.keymap.set("n", "[r", "<Plug>(SidecarPrev)")
-vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
-vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
-vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
-vim.keymap.set("n", "]h", "<Plug>(SidecarNextHunk)")
-vim.keymap.set("n", "[h", "<Plug>(SidecarPrevHunk)")
-vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
-vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
-vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
-vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
-vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
-```
-
 ## Usage
+
+### Commands
 
 | Command                              | Mapping                         | Description                                                    |
 | ------------------------------------ | ------------------------------- | -------------------------------------------------------------- |
@@ -148,6 +190,40 @@ Major and minor comments are named in brackets; nits, the default, are not. A co
 color: a red border for `major` and a yellow one for `minor`. Rate a comment with `:Sidecar comment major` (or `minor`,
 `nit`) on its line, or pass a range to write a new comment with that severity.
 
+### Keymaps
+
+sidecar never creates key mappings. A suggested set:
+
+```lua
+vim.keymap.set("n", "]r", "<Plug>(SidecarNext)")
+vim.keymap.set("n", "[r", "<Plug>(SidecarPrev)")
+vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
+vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
+vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
+vim.keymap.set("n", "]h", "<Plug>(SidecarNextHunk)")
+vim.keymap.set("n", "[h", "<Plug>(SidecarPrevHunk)")
+vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
+vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
+vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
+vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
+vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
+```
+
+### Sidebar
+
+By default the checklist and the comments show in a sidebar on the right, with the changed files as a tree. Move with
+`j`/`k`, open a file or fold a folder with `l` or `<CR>`, fold with `h`, mark a file reviewed with `<Space>`, and close
+with `q`. See `:help sidecar-sidebar` for every key and for bufferline.nvim offsets.
+
+### Reviewing a branch
+
+To review a whole branch, e.g. a rebased feature branch against `main` with a clean working tree, run
+`:Sidecar review main` (or any hash, tag, or branch). The checklist and the inline diffs then compare with that commit:
+every change since it, committed or not. Marking a file reviewed never stages it, and each base commit keeps its own
+marks. `:Sidecar review pick` lets you choose the commit instead from the newest commits, newest first, marked `○` not
+pushed, `●` pushed, `◆` in another branch you branched off from, and `✓` in main, with the merge-base with the main
+branch labelled. A plain `:Sidecar review` with nothing uncommitted offers the same choice.
+
 ### Agent skill
 
 The repository includes an [agent skill](https://agentskills.io) in `agents/skills/sidecar-comments/` that teaches a
@@ -168,7 +244,7 @@ ln -s ~/.local/share/nvim/lazy/sidecar.nvim/agents/skills/sidecar-comments ~/.cl
 ### Statusline
 
 `require("sidecar").status()` returns `{ reviewed, total, current, base }` while a review is running and `nil` otherwise, so
-your statusline can show that you are in review mode. For example, a lualine component that shows `󰈈 1/4 ✓` (`✓` or
+your statusline can show that you are in review mode. For example, a lualine component that shows `Review 1/4 ✓` (`✓` or
 `—` is the current file's mark):
 
 ```lua
@@ -181,15 +257,13 @@ your statusline can show that you are in review mode. For example, a lualine com
             mark = status.current and " ✓" or " —"
         end
 
-        return string.format("󰈈 %d/%d%s", status.reviewed, status.total, mark)
+        return string.format("Review %d/%d%s", status.reviewed, status.total, mark)
     end,
     cond = function()
         return require("sidecar").status() ~= nil
     end,
 },
 ```
-
-Data lives in `<git-dir>/sidecar/`, so it never shows up in `git status`. See `:help sidecar` for everything else.
 
 ## Development
 
