@@ -289,6 +289,94 @@ function M.disable_all()
     end
 end
 
+--- Find the line each hunk starts on, where hunk navigation puts the cursor.
+---
+--- A pure deletion starts on the line its deleted lines are drawn at.
+---
+---@param hunks sidecar.Hunk[] The changes.
+---@param line_count integer The number of lines in the buffer.
+---@return integer[] # The 1-based line of each hunk, in hunk order.
+function M.hunk_lines(hunks, line_count)
+    local lines = {}
+
+    for _, hunk in ipairs(hunks) do
+        table.insert(lines, math.min(math.max(hunk[3], 1), line_count))
+    end
+
+    return lines
+end
+
+--- Move the cursor to the next or previous change of the inline diff.
+---
+--- Wraps around the end of the buffer when 'wrapscan' is set.
+---
+---@param bufnr integer The buffer, shown in the current window.
+---@param direction "next" | "prev" Where to look for the change.
+function M.jump(bufnr, direction)
+    local state = _STATES[bufnr]
+
+    if not state then
+        vim.notify(
+            string.format("Sidecar: Buffer %d does not show its inline diff. Show it with :Sidecar diff.", bufnr),
+            vim.log.levels.ERROR
+        )
+
+        return
+    end
+
+    -- Diff now instead of reusing the drawn hunks: a redraw may still wait for its debounce.
+    local new_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    local lines = M.hunk_lines(M.compute_hunks(state.old_lines, new_lines), #new_lines)
+
+    if vim.tbl_isempty(lines) then
+        vim.notify(string.format("Sidecar: No changes in buffer %d.", bufnr), vim.log.levels.INFO)
+
+        return
+    end
+
+    local cursor = vim.api.nvim_win_get_cursor(0)[1]
+    local target = nil
+
+    if direction == "next" then
+        for _, line in ipairs(lines) do
+            if line > cursor then
+                target = line
+
+                break
+            end
+        end
+
+        if not target and vim.o.wrapscan then
+            target = lines[1]
+        end
+    else
+        for index = #lines, 1, -1 do
+            if lines[index] < cursor then
+                target = lines[index]
+
+                break
+            end
+        end
+
+        if not target and vim.o.wrapscan then
+            target = lines[#lines]
+        end
+    end
+
+    if not target then
+        vim.notify(
+            string.format("Sidecar: No more changes %s.", direction == "next" and "below" or "above"),
+            vim.log.levels.INFO
+        )
+
+        return
+    end
+
+    vim.cmd.normal({ "m'", bang = true })
+    vim.api.nvim_win_set_cursor(0, { target, 0 })
+    vim.cmd.normal({ "zv", bang = true })
+end
+
 --- Show the inline diff of a buffer if it is hidden, or hide it if it is shown.
 ---
 ---@param bufnr integer The buffer.

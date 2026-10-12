@@ -91,6 +91,8 @@ vim.keymap.set("n", "[r", "<Plug>(SidecarPrev)")
 vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
 vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
 vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
+vim.keymap.set("n", "]h", "<Plug>(SidecarNextHunk)")
+vim.keymap.set("n", "[h", "<Plug>(SidecarPrevHunk)")
 vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
 vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
 vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
@@ -111,6 +113,8 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 | `:Sidecar done`                      |                                 | End the review, hide the diffs, and offer to write a summary.  |
 | `:Sidecar toggle`                    | `<Plug>(SidecarToggleReviewed)` | Toggle the reviewed mark of a file.                            |
 | `:Sidecar diff`                      | `<Plug>(SidecarToggleDiff)`     | Show or hide the inline diff of the current buffer.            |
+| `:Sidecar hunk next`                 | `<Plug>(SidecarNextHunk)`       | Go to the next change of the inline diff, since the base.      |
+| `:Sidecar hunk prev`                 | `<Plug>(SidecarPrevHunk)`       | Go to the previous change of the inline diff.                  |
 | `:[range]Sidecar comment`            | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
 | `:[range]Sidecar comment {severity}` |                                 | Rate a comment `major`, `minor`, or `nit`, or write a new one. |
 | `:Sidecar comment delete`            | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |

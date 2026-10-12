@@ -51,6 +51,21 @@ describe(":Sidecar", function()
         )
     end)
 
+    it("reports hunk without a direction", function()
+        vim.cmd("Sidecar hunk")
+
+        assert.same(
+            { { message = 'Sidecar hunk: Expected "next" or "prev".', level = vim.log.levels.ERROR } },
+            messages
+        )
+    end)
+
+    it("reports unknown arguments of hunk", function()
+        vim.cmd("Sidecar hunk up")
+
+        assert.same({ { message = 'Sidecar hunk: Unknown argument "up".', level = vim.log.levels.ERROR } }, messages)
+    end)
+
     it("completes subcommand names", function()
         local completions = vim.fn.getcompletion("Sidecar comm", "cmdline")
         table.sort(completions)
@@ -88,6 +103,8 @@ describe(":Sidecar", function()
             "SidecarPrev",
             "SidecarToggleReviewed",
             "SidecarToggleDiff",
+            "SidecarNextHunk",
+            "SidecarPrevHunk",
             "SidecarComment",
             "SidecarCommentDelete",
             "SidecarToggleComments",

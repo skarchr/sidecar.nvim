@@ -56,6 +56,8 @@ A suggested set of mappings (sidecar never creates mappings for you):
     vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
     vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
     vim.keymap.set("n", "<leader>rd", "<Plug>(SidecarToggleDiff)")
+    vim.keymap.set("n", "]h", "<Plug>(SidecarNextHunk)")
+    vim.keymap.set("n", "[h", "<Plug>(SidecarPrevHunk)")
     vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
     vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
     vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
@@ -526,6 +528,29 @@ COMMANDS                                                    *sidecar-commands*
     |sidecar-config-checklist.rename_threshold| asks. Otherwise the file
     shows as new, with every line added.
 
+                                                               *:Sidecar-hunk*
+:Sidecar hunk {direction}
+    Move the cursor to the next (`next`) or previous (`prev`) change of the
+    current buffer's inline diff (|:Sidecar-diff|). During a review against a
+    base commit, these are the changes since that commit, committed or not.
+    Unsaved edits count. Wraps around the end of the buffer when 'wrapscan'
+    is set. The jump goes into the |jumplist|.
+
+    gitsigns.nvim compares with the index, so its hunk navigation misses
+    committed changes. To use sidecar where the inline diff is shown and
+    gitsigns everywhere else, check |sidecar.is_diff_shown()|:
+>lua
+    vim.keymap.set("n", "]h", function()
+        if require("sidecar").is_diff_shown() then
+            require("sidecar").next_hunk()
+        else
+            require("gitsigns").nav_hunk("next")
+        end
+    end, { desc = "Next hunk" })
+<
+    Set it in gitsigns' `on_attach` if another `]h` mapping there would
+    replace it for the buffer.
+
                                                             *:Sidecar-comment*
 :[range]Sidecar comment
     Write a comment in a small editor under the code. Save it with `:w` or
@@ -637,6 +662,12 @@ sidecar defines these mappings but never binds them to keys. See
 <Plug>(SidecarToggleDiff)                          *<Plug>(SidecarToggleDiff)*
     Normal mode. Same as |:Sidecar-diff|.
 
+<Plug>(SidecarNextHunk)                              *<Plug>(SidecarNextHunk)*
+    Normal mode. Same as |:Sidecar-hunk| `next`.
+
+<Plug>(SidecarPrevHunk)                              *<Plug>(SidecarPrevHunk)*
+    Normal mode. Same as |:Sidecar-hunk| `prev`.
+
 <Plug>(SidecarComment)                                *<Plug>(SidecarComment)*
     Normal mode: same as |:Sidecar-comment| on the cursor line.
     Visual mode: comment on the selected lines, pointing at the column where
@@ -661,7 +692,7 @@ sidecar defines these mappings but never binds them to keys. See
 LUA API                                                          *sidecar-api*
 
 Only `require("sidecar")` is public. Every function except |sidecar.status()|
-loads the settings first.
+and |sidecar.is_diff_shown()| loads the settings first.
 
 sidecar.setup({data})                                    |sidecar.setup()|
 
@@ -703,6 +734,17 @@ sidecar.toggle_reviewed()                         *sidecar.toggle_reviewed()*
 
 sidecar.toggle_diff({bufnr})                          *sidecar.toggle_diff()*
     Show or hide the inline diff of {bufnr} (default: current buffer).
+
+sidecar.is_diff_shown({bufnr})                      *sidecar.is_diff_shown()*
+    Return `true` if {bufnr} (default: current buffer) shows its inline
+    diff. Cheap enough to call from a mapping: it loads nothing when no diff
+    was shown. See |:Sidecar-hunk| for an example.
+
+sidecar.next_hunk()                                     *sidecar.next_hunk()*
+    Same as |:Sidecar-hunk| `next`.
+
+sidecar.prev_hunk()                                     *sidecar.prev_hunk()*
+    Same as |:Sidecar-hunk| `prev`.
 
 sidecar.comment({range}, {severity})                      *sidecar.comment()*
     Same as |:Sidecar-comment|. {range} is optional:

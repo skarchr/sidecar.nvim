@@ -161,3 +161,163 @@ describe("inline diff", function()
         assert.matches("is not a file", messages[1].message)
     end)
 end)
+
+describe("hunk navigation", function()
+    local root
+    local messages
+    local original_wrapscan
+
+    before_each(function()
+        configuration.reset()
+        vim.g.sidecar_configuration = { checklist = { provider = "quickfix" } }
+        require("sidecar._commands.checklist.runner").reset()
+        messages = repo.capture_notifications()
+        original_wrapscan = vim.o.wrapscan
+        root = repo.create({ ["file.lua"] = { "1", "2", "3", "4", "5", "6", "7", "8" } })
+    end)
+
+    after_each(function()
+        pcall(require("sidecar").done)
+        diff.disable_all()
+        vim.o.wrapscan = original_wrapscan
+        vim.notify = _ORIGINAL_NOTIFY
+        repo.remove(root)
+    end)
+
+    --- Change file.lua on disk, open it, and show its inline diff.
+    ---
+    ---@param lines string[] The new file contents.
+    local function open_with(lines)
+        repo.write(root, "file.lua", lines)
+        vim.cmd.edit(vim.fs.joinpath(root, "file.lua"))
+        vim.cmd("Sidecar diff")
+    end
+
+    --- Run a hunk command and get the cursor line after it.
+    ---
+    ---@param command string The command to run.
+    ---@return integer # The cursor line.
+    local function cursor_after(command)
+        vim.cmd(command)
+
+        return vim.api.nvim_win_get_cursor(0)[1]
+    end
+
+    it("moves between changes", function()
+        open_with({ "1", "two", "3", "4", "5", "six", "7", "8" })
+
+        assert.equal(2, cursor_after("Sidecar hunk next"))
+        assert.equal(6, cursor_after("Sidecar hunk next"))
+        assert.equal(2, cursor_after("Sidecar hunk prev"))
+        assert.same({}, messages)
+    end)
+
+    it("moves with the <Plug> mappings", function()
+        open_with({ "1", "two", "3", "4", "5", "six", "7", "8" })
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarNextHunk)"), "x", false)
+        assert.equal(2, vim.api.nvim_win_get_cursor(0)[1])
+
+        vim.api.nvim_win_set_cursor(0, { 8, 0 })
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarPrevHunk)"), "x", false)
+        assert.equal(6, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("lands on the line after which lines were deleted", function()
+        open_with({ "1", "2", "3", "5", "6", "7", "8" })
+
+        assert.equal(3, cursor_after("Sidecar hunk next"))
+    end)
+
+    it("lands on the first line when lines were deleted from the top", function()
+        open_with({ "3", "4", "5", "6", "7", "8" })
+        vim.api.nvim_win_set_cursor(0, { 4, 0 })
+
+        assert.equal(1, cursor_after("Sidecar hunk prev"))
+    end)
+
+    it("wraps around with 'wrapscan'", function()
+        vim.o.wrapscan = true
+        open_with({ "1", "two", "3", "4", "5", "six", "7", "8" })
+        vim.api.nvim_win_set_cursor(0, { 7, 0 })
+
+        assert.equal(2, cursor_after("Sidecar hunk next"))
+        assert.equal(6, cursor_after("Sidecar hunk prev"))
+    end)
+
+    it("stops at the last change without 'wrapscan'", function()
+        vim.o.wrapscan = false
+        open_with({ "1", "two", "3", "4", "5", "six", "7", "8" })
+        vim.api.nvim_win_set_cursor(0, { 7, 0 })
+
+        assert.equal(7, cursor_after("Sidecar hunk next"))
+        assert.same({ { message = "Sidecar: No more changes below.", level = vim.log.levels.INFO } }, messages)
+    end)
+
+    it("finds changes that are not saved yet", function()
+        require("sidecar").setup({ diff = { debounce_ms = 10000 } })
+        open_with({ "1", "2", "3", "4", "5", "6", "7", "8" })
+        vim.api.nvim_buf_set_lines(0, 4, 5, false, { "five" })
+
+        assert.equal(5, cursor_after("Sidecar hunk next"))
+    end)
+
+    it("adds the jump to the jumplist", function()
+        open_with({ "1", "2", "3", "4", "5", "6", "seven", "8" })
+        vim.api.nvim_win_set_cursor(0, { 4, 0 })
+
+        assert.equal(7, cursor_after("Sidecar hunk next"))
+        vim.cmd.normal({ vim.keycode("<C-o>"), bang = true })
+
+        assert.equal(4, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("reports a buffer without changes", function()
+        open_with({ "1", "2", "3", "4", "5", "6", "7", "8" })
+        local bufnr = vim.api.nvim_get_current_buf()
+
+        vim.cmd("Sidecar hunk next")
+
+        assert.same(
+            { { message = string.format("Sidecar: No changes in buffer %d.", bufnr), level = vim.log.levels.INFO } },
+            messages
+        )
+    end)
+
+    it("reports a buffer that does not show its inline diff", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "file.lua"))
+        local bufnr = vim.api.nvim_get_current_buf()
+
+        vim.cmd("Sidecar hunk next")
+
+        assert.same({
+            {
+                message = string.format(
+                    "Sidecar: Buffer %d does not show its inline diff. Show it with :Sidecar diff.",
+                    bufnr
+                ),
+                level = vim.log.levels.ERROR,
+            },
+        }, messages)
+    end)
+
+    it("tells whether a buffer shows its inline diff", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "file.lua"))
+        assert.is_false(require("sidecar").is_diff_shown())
+
+        vim.cmd("Sidecar diff")
+        assert.is_true(require("sidecar").is_diff_shown())
+        assert.is_true(require("sidecar").is_diff_shown(vim.api.nvim_get_current_buf()))
+    end)
+
+    it("moves between committed changes when reviewing against a base commit", function()
+        repo.write(root, "file.lua", { "1", "two", "3", "4", "5", "six", "7", "8" })
+        repo.git(root, { "commit", "-qam", "change" })
+
+        vim.cmd("Sidecar review HEAD~1")
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+        assert.equal(2, cursor_after("Sidecar hunk next"))
+        assert.equal(6, cursor_after("Sidecar hunk next"))
+    end)
+end)

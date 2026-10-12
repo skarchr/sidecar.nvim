@@ -140,6 +140,16 @@ local _SUBCOMMANDS = {
     diff = _without_arguments("diff", function()
         require("sidecar").toggle_diff()
     end),
+    hunk = _with_choices("hunk", function()
+        vim.notify('Sidecar hunk: Expected "next" or "prev".', vim.log.levels.ERROR)
+    end, {
+        next = function()
+            require("sidecar").next_hunk()
+        end,
+        prev = function()
+            require("sidecar").prev_hunk()
+        end,
+    }),
     comment = _with_choices("comment", function(options)
         require("sidecar").comment(_get_comment_range(options))
     end, {
@@ -232,6 +242,14 @@ end, { desc = "Sidecar: Toggle the reviewed mark of the file." })
 vim.keymap.set("n", "<Plug>(SidecarToggleDiff)", function()
     require("sidecar").toggle_diff()
 end, { desc = "Sidecar: Show or hide the inline diff." })
+
+vim.keymap.set("n", "<Plug>(SidecarNextHunk)", function()
+    require("sidecar").next_hunk()
+end, { desc = "Sidecar: Go to the next change of the inline diff." })
+
+vim.keymap.set("n", "<Plug>(SidecarPrevHunk)", function()
+    require("sidecar").prev_hunk()
+end, { desc = "Sidecar: Go to the previous change of the inline diff." })
 
 vim.keymap.set("n", "<Plug>(SidecarComment)", function()
     require("sidecar").comment()

@@ -94,6 +94,34 @@ function M.toggle_diff(bufnr)
     require("sidecar._commands.diff.runner").toggle(bufnr or vim.api.nvim_get_current_buf(), base)
 end
 
+--- Check whether a buffer shows its inline diff, e.g. to choose what a hunk mapping does.
+---
+--- Cheap enough to call from a mapping: it loads nothing when no diff was shown.
+---
+---@param bufnr integer? The buffer. Defaults to the current buffer.
+---@return boolean # True if the inline diff is shown.
+function M.is_diff_shown(bufnr)
+    local diff = package.loaded["sidecar._commands.diff.runner"]
+
+    if not diff then
+        return false
+    end
+
+    return diff.is_enabled(bufnr or vim.api.nvim_get_current_buf())
+end
+
+--- Move the cursor to the next change of the current buffer's inline diff.
+function M.next_hunk()
+    _initialize()
+    require("sidecar._commands.diff.runner").jump(vim.api.nvim_get_current_buf(), "next")
+end
+
+--- Move the cursor to the previous change of the current buffer's inline diff.
+function M.prev_hunk()
+    _initialize()
+    require("sidecar._commands.diff.runner").jump(vim.api.nvim_get_current_buf(), "prev")
+end
+
 --- Write a comment about the code under the cursor, or edit the comment already there.
 ---
 ---@param range sidecar.CommentRange? The code to comment on. Defaults to the cursor position.
