@@ -389,6 +389,57 @@ describe("comments", function()
         assert.same({ [0] = _box("├─ L1 ", { "Saved." }) }, _get_drawn(0))
     end)
 
+    describe("in a worktree", function()
+        local worktree
+
+        before_each(function()
+            worktree = root .. "-worktree"
+            repo.git(root, { "worktree", "add", "-q", "--detach", worktree })
+        end)
+
+        after_each(function()
+            vim.cmd("silent! %bwipeout!")
+            vim.fn.delete(worktree, "rf")
+        end)
+
+        it("draws saved comments when a file opens", function()
+            local git_dir = vim.trim(repo.git(worktree, { "rev-parse", "--absolute-git-dir" }))
+            local saved = {
+                id = 1,
+                path = "file.lua",
+                start_line = 1,
+                end_line = 1,
+                col = 1,
+                body = "Saved.",
+                anchor_text = "local a = 1",
+            }
+            vim.fn.mkdir(git_dir .. "/sidecar", "p")
+            vim.fn.writefile({ vim.json.encode({ next_id = 2, comments = { saved } }) }, git_dir .. "/sidecar/comments.json")
+
+            vim.cmd.edit(vim.fs.joinpath(worktree, "file.lua"))
+
+            assert.same({ [0] = _box("├─ L1 ", { "Saved." }) }, _get_drawn(0))
+        end)
+
+        it("does not load the comments when the worktree has none", function()
+            local sidecar = require("sidecar")
+            local original = sidecar.refresh_comments
+            local calls = 0
+            ---@diagnostic disable-next-line: duplicate-set-field Restored below.
+            sidecar.refresh_comments = function()
+                calls = calls + 1
+            end
+
+            finally(function()
+                sidecar.refresh_comments = original
+            end)
+
+            vim.cmd.edit(vim.fs.joinpath(worktree, "file.lua"))
+
+            assert.equal(0, calls)
+        end)
+    end)
+
     it("points the box at the first character of the line above it", function()
         require("sidecar").comment({ first_line = 2, last_line = 2, column = 5 })
         _type_and_save({ "Indented." })

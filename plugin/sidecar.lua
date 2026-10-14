@@ -302,13 +302,28 @@ vim.api.nvim_create_autocmd("BufReadPost", {
         end
 
         local dot_git = vim.fs.find(".git", { upward = true, path = vim.fs.dirname(path) })[1]
+        local stat = dot_git and vim.uv.fs_stat(dot_git)
 
-        if not dot_git then
+        if not stat then
             return
         end
 
-        -- A `.git` file means a worktree; its git directory is elsewhere, so let the plugin look.
-        if vim.fn.isdirectory(dot_git) == 1 and vim.fn.filereadable(dot_git .. "/sidecar/comments.json") == 0 then
+        local git_dir = dot_git
+
+        -- Worktrees and submodules have a `.git` file that names their git directory instead.
+        if stat.type == "file" then
+            git_dir = (vim.fn.readfile(dot_git, "", 1)[1] or ""):match("^gitdir: (.+)$")
+
+            if not git_dir then
+                return
+            end
+
+            if not vim.startswith(git_dir, "/") and not git_dir:match("^%a:") then
+                git_dir = vim.fs.joinpath(vim.fs.dirname(dot_git), git_dir)
+            end
+        end
+
+        if vim.fn.filereadable(git_dir .. "/sidecar/comments.json") == 0 then
             return
         end
 
