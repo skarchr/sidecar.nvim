@@ -322,7 +322,7 @@ describe("export", function()
 
         assert.same({}, vim.fn.readdir(outside))
         assert.equal(vim.log.levels.ERROR, messages[#messages].level)
-        assert.matches("sidecar\": it is a link, not a directory.", messages[#messages].message, 1, true)
+        assert.matches('sidecar": it is a link, not a directory.', messages[#messages].message, 1, true)
     end)
 
     it("exports the code of the commented file, not of an open file whose name looks alike", function()

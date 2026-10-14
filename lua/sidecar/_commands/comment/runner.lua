@@ -643,8 +643,7 @@ function M.render(bufnr)
     -- Draw from the saved positions. They match the file on disk, which is
     -- what the buffer holds after it is (re)loaded. Positions of edits are
     -- saved when the buffer is written.
-    _BUFFERS[bufnr] =
-        { root = root, path = path, marks = _draw(bufnr, path, data.comments, _HIDDEN, _EDITING[bufnr]) }
+    _BUFFERS[bufnr] = { root = root, path = path, marks = _draw(bufnr, path, data.comments, _HIDDEN, _EDITING[bufnr]) }
     _track_writes(bufnr, root)
 end
 

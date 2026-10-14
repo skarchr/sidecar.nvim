@@ -887,7 +887,7 @@ describe("comments", function()
 
             assert.equal(1, #messages)
             assert.equal(vim.log.levels.ERROR, messages[1].level)
-            assert.matches("comments.json\": it is a link, not a file.", messages[1].message, 1, true)
+            assert.matches('comments.json": it is a link, not a file.', messages[1].message, 1, true)
             assert.same({}, _get_drawn(0))
         end)
 
