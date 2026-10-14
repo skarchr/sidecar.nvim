@@ -839,6 +839,22 @@ describe("comments", function()
             assert.same({}, _get_drawn(0))
         end)
 
+        it("gives a new comment an id that no saved comment has when next_id is too low", function()
+            local data = _valid_data()
+            data.next_id = nil
+            _write_file(data)
+            require("sidecar").refresh_comments()
+
+            require("sidecar").comment({ first_line = 3, last_line = 3, column = 1 })
+            _type_and_save({ "Mine." })
+
+            local saved = vim.tbl_map(function(saved_comment)
+                return { saved_comment.id, saved_comment.body }
+            end, _get_saved(root))
+
+            assert.same({ { 1, "Note." }, { 2, "Mine." } }, saved)
+        end)
+
         it("draws comments on files whose name contains two dots", function()
             local data = _valid_data()
             table.insert(data.comments, vim.tbl_extend("force", data.comments[1], { id = 2, path = "dir/a..b.lua" }))
@@ -949,6 +965,14 @@ describe("comments", function()
                 shown = "vim.NIL",
                 edit = function(data)
                     data.summary = vim.NIL
+                end,
+            },
+            {
+                name = "two comments with the same id",
+                field = "id",
+                shown = "1",
+                edit = function(data)
+                    table.insert(data.comments, vim.tbl_extend("force", data.comments[1], { body = "Other." }))
                 end,
             },
             {

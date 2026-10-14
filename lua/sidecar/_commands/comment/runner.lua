@@ -154,12 +154,21 @@ local function _find_problem(data)
         return string.format('"%s" = %s, expected %s.', name, vim.inspect(value), expected)
     end
 
+    local ids = {}
+
     for index, comment in ipairs(data.comments or {}) do
         name, value, expected = _find_invalid_field(comment)
+
+        -- Edits and deletes find a comment by its id, so a shared id would change the wrong comment.
+        if not name and ids[comment.id] then
+            name, value, expected = "id", comment.id, "an id that no other comment has"
+        end
 
         if name then
             return string.format('comment %d has "%s" = %s, expected %s.', index, name, vim.inspect(value), expected)
         end
+
+        ids[comment.id] = true
     end
 
     return nil
@@ -188,7 +197,15 @@ local function _load(root)
         return nil, string.format('Could not read "%s": %s', path, problem)
     end
 
-    return { next_id = data.next_id or 1, comments = data.comments or {}, summary = data.summary }, nil
+    local comments = data.comments or {}
+    local next_id = data.next_id or 1
+
+    -- Agents write `next_id` themselves. Never hand out an id that a comment already has.
+    for _, comment in ipairs(comments) do
+        next_id = math.max(next_id, comment.id + 1)
+    end
+
+    return { next_id = next_id, comments = comments, summary = data.summary }, nil
 end
 
 --- Copy the current extmark positions of loaded buffers into `data`, so edits
