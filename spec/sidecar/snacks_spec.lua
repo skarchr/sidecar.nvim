@@ -339,6 +339,19 @@ describe("snacks provider", function()
         assert.is_false(vim.api.nvim_buf_is_loaded(item.bufnr))
     end)
 
+    it("hides the comment boxes in the preview while comments are hidden", function()
+        _write_comment(vim.fs.joinpath(root, "a.lua"), "Fix this.")
+        require("sidecar").list_comments()
+        local item = vim.fn.getqflist({ all = true }).items[1]
+        local ctx = { item = { item = item, buf = item.bufnr }, buf = vim.api.nvim_create_buf(false, true) }
+        require("sidecar").toggle_comments()
+
+        calls[1].options.preview(ctx)
+
+        require("sidecar").toggle_comments()
+        assert.same({}, _get_comment_boxes(ctx.buf))
+    end)
+
     it("leaves a loaded buffer in the comment preview as it is", function()
         _write_comment(vim.fs.joinpath(root, "a.lua"), "Fix this.")
         require("sidecar").list_comments()

@@ -604,8 +604,8 @@ COMMANDS                                                    *sidecar-commands*
     such.
 
 :Sidecar comments toggle                            *:Sidecar-comments-toggle*
-    Show or hide comment boxes in all buffers, including files opened later.
-    Keep the gutter signs (normally `c`) visible and all comments saved.
+    Show or hide comment boxes in all buffers, including files opened later
+    and the snacks picker preview. Keep the gutter signs (normally `c`) visible and all comments saved.
     Boxes start visible, and stay hidden through refreshes, comment edits,
     buffer writes, and reopening files until toggled again. The comments
     list and exports still include hidden comments.

@@ -998,7 +998,7 @@ local function _preview_snacks_item(ctx)
         return result
     end
 
-    _draw(ctx.buf, file.path, data.comments)
+    _draw(ctx.buf, file.path, data.comments, _HIDDEN)
 
     return result
 end
