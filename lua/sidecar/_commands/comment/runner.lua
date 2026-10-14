@@ -67,10 +67,11 @@ local function _is_positive_integer(value)
     return type(value) == "number" and value == math.floor(value) and value >= 1
 end
 
---- Check that `path` stays inside the repository: relative, and without `..` segments.
+--- Check that `path` is relative and has no `..` segments.
 ---
 --- Agents write the comments file, and exports read the commented files, so a path must not
---- reach files outside the repository.
+--- reach files outside the repository. A symlink inside the repository still can: `read_lines`
+--- checks where the file really is.
 ---
 ---@param path any The path of a saved comment.
 ---@return boolean # True if `path` is valid.
@@ -300,6 +301,14 @@ end
 ---@return string[]? # The lines, or nil if the file does not exist.
 function M.read_lines(root, path)
     local absolute = vim.fs.joinpath(root, path)
+    local real_path = vim.uv.fs_realpath(absolute)
+    local real_root = vim.uv.fs_realpath(root) or root
+
+    -- A symlink can point outside the repository, e.g. at a private key that an export would copy.
+    if real_path and not vim.startswith(real_path, real_root .. "/") then
+        return nil
+    end
+
     local bufnr = vim.fn.bufnr(absolute)
 
     if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then

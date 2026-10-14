@@ -246,6 +246,39 @@ describe("export", function()
         assert.equal(0, vim.fn.filereadable(root .. "/.git/sidecar/review.md"))
     end)
 
+    it("does not export code that a symlink in the repository points to outside it", function()
+        require("sidecar").setup({ export = { register = "a", include_snippet = true } })
+        local outside = root .. "-outside.txt"
+        assert(vim.fn.writefile({ "secret" }, outside) == 0, "Could not write " .. outside)
+
+        finally(function()
+            vim.fn.delete(outside)
+        end)
+
+        assert(vim.uv.fs_symlink(outside, vim.fs.joinpath(root, "key")))
+        local comment =
+            { id = 1, path = "key", start_line = 1, end_line = 1, col = 1, body = "Look.", anchor_text = "secret" }
+        repo.write(root, ".git/sidecar/comments.json", { vim.json.encode({ next_id = 2, comments = { comment } }) })
+
+        require("sidecar").export()
+
+        local exported = vim.fn.getreg("a")
+        assert.matches("1. key:1", exported, 1, true)
+        assert.is_nil(exported:find("secret", 1, true))
+    end)
+
+    it("exports code through a symlink that stays inside the repository", function()
+        require("sidecar").setup({ export = { register = "a", include_snippet = true } })
+        assert(vim.uv.fs_symlink("a.lua", vim.fs.joinpath(root, "alias.lua")))
+        local comment =
+            { id = 1, path = "alias.lua", start_line = 1, end_line = 1, col = 1, body = "Why?", anchor_text = "return 1" }
+        repo.write(root, ".git/sidecar/comments.json", { vim.json.encode({ next_id = 2, comments = { comment } }) })
+
+        require("sidecar").export()
+
+        assert.matches("   return 1\n", vim.fn.getreg("a"), 1, true)
+    end)
+
     it("flags comments whose code changed", function()
         vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
         _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })
