@@ -83,6 +83,29 @@ describe("checklist", function()
         assert.is_false(vim.bo[bufnr].modifiable)
     end)
 
+    it("shows each deleted file's own content when one name starts with another", function()
+        repo.write(root, "deleted.lua.bak", { "backup" })
+        repo.git(root, { "add", "deleted.lua.bak" })
+        repo.git(root, { "commit", "-q", "-m", "backup" })
+        vim.fn.delete(vim.fs.joinpath(root, "deleted.lua.bak"))
+        require("sidecar").review()
+        vim.fn.delete(vim.fs.joinpath(root, "deleted.lua"))
+
+        require("sidecar").review()
+
+        local contents = {}
+
+        for _, item in ipairs(vim.fn.getqflist()) do
+            local name = vim.api.nvim_buf_get_name(item.bufnr)
+            contents[name] = vim.api.nvim_buf_get_lines(item.bufnr, 0, -1, false)
+        end
+
+        assert.same({
+            ["sidecar://HEAD/deleted.lua"] = { "gone" },
+            ["sidecar://HEAD/deleted.lua.bak"] = { "backup" },
+        }, contents)
+    end)
+
     it("does not show the checklist when nothing changed", function()
         ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
         vim.ui.select = function(_, _, on_choice)

@@ -318,6 +318,27 @@ describe("export", function()
         assert.matches("sidecar\": it is a link, not a directory.", messages[#messages].message, 1, true)
     end)
 
+    it("exports the code of the commented file, not of an open file whose name looks alike", function()
+        require("sidecar").setup({ export = { register = "a", include_snippet = true } })
+        repo.write(root, "a[1].lua", { "return 'a[1]'" })
+        repo.write(root, "a1.lua", { "return 'a1'" })
+        vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(root, "a1.lua")))
+        local comment = {
+            id = 1,
+            path = "a[1].lua",
+            start_line = 1,
+            end_line = 1,
+            col = 1,
+            body = "Why?",
+            anchor_text = "return 'a[1]'",
+        }
+        repo.write(root, ".git/sidecar/comments.json", { vim.json.encode({ next_id = 2, comments = { comment } }) })
+
+        require("sidecar").export()
+
+        assert.matches("   return 'a[1]'\n", vim.fn.getreg("a"), 1, true)
+    end)
+
     it("flags comments whose code changed", function()
         vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
         _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })

@@ -2,6 +2,7 @@
 ---
 --- Files are compared with HEAD, or with a base commit picked for the review.
 
+local buffer = require("sidecar._core.buffer")
 local configuration = require("sidecar._core.configuration")
 local diff = require("sidecar._commands.diff.runner")
 local git = require("sidecar._core.git")
@@ -71,9 +72,9 @@ end
 ---@return integer # The buffer.
 local function _get_deleted_buffer(entry)
     local name = _get_deleted_name(entry.path)
-    local existing = vim.fn.bufnr(name)
+    local existing = buffer.find(name)
 
-    if existing ~= -1 then
+    if existing then
         return existing
     end
 

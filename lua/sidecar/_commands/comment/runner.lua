@@ -1,6 +1,7 @@
 --- Review comments: notes attached to lines of code, drawn in boxes under the code and
 --- saved in `<git-dir>/sidecar/comments.json`.
 
+local buffer = require("sidecar._core.buffer")
 local editor = require("sidecar._commands.comment.editor")
 local git = require("sidecar._core.git")
 local list = require("sidecar._core.list")
@@ -309,9 +310,9 @@ function M.read_lines(root, path)
         return nil
     end
 
-    local bufnr = vim.fn.bufnr(absolute)
+    local bufnr = buffer.find(absolute)
 
-    if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
+    if bufnr and vim.api.nvim_buf_is_loaded(bufnr) then
         return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
     end
 
