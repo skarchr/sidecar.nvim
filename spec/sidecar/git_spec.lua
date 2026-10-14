@@ -328,7 +328,7 @@ describe("git.hash_objects", function()
         local hashes, message = git.hash_objects(root, { "missing.lua" })
 
         assert.is_nil(hashes)
-        assert.matches("missing.lua", message)
+        assert.matches("missing.lua", message or "")
     end)
 end)
 
