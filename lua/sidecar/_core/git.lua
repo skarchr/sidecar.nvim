@@ -375,7 +375,7 @@ local function _unquote(text)
     return table.concat(bytes)
 end
 
---- Parse the output of `git diff -U0 --src-prefix=a/ --dst-prefix=b/` into the changes of each file.
+--- Parse the output of `git diff-index --patch -U0 --src-prefix=a/ --dst-prefix=b/` into the changes of each file.
 ---
 ---@param output string The raw output.
 ---@return table<string, sidecar.FileChanges> # Each changed path mapped to its changes. Binary files are left out.

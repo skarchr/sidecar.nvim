@@ -277,7 +277,7 @@ function M.build(root, base)
     return entries, nil
 end
 
---- Rebuild the checklist from `git status` and update the quickfix list.
+--- Rebuild the checklist from the files that changed and update the quickfix list.
 ---
 ---@param index integer? The item to select. Defaults to the currently selected item.
 ---@return sidecar.ChecklistEntry[]? # The checklist, or nil on error (already reported).

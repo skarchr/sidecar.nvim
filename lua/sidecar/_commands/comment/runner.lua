@@ -191,7 +191,8 @@ local function _load(root)
     local problem = _find_problem(data)
 
     if problem then
-        -- Only look up the path here: loading runs every time a file of the repository is opened.
+        -- Finding the path runs git, so do it only for the message: loading runs every time a file of
+        -- the repository is opened.
         local path = store.path(root, _FILE) or _FILE
 
         return nil, string.format('Could not read "%s": %s', path, problem)
