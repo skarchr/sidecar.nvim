@@ -279,6 +279,45 @@ describe("export", function()
         assert.matches("   return 1\n", vim.fn.getreg("a"), 1, true)
     end)
 
+    it("replaces a symlink at review.md instead of writing to the file it points to", function()
+        local outside = root .. "-outside.txt"
+        assert(vim.fn.writefile({ "keep" }, outside) == 0, "Could not write " .. outside)
+
+        finally(function()
+            vim.fn.delete(outside)
+        end)
+
+        vim.fn.mkdir(root .. "/.git/sidecar", "p")
+        assert(vim.uv.fs_symlink(outside, root .. "/.git/sidecar/review.md"))
+        _add_summary({ "Ship it." })
+
+        require("sidecar").export()
+
+        assert.same({ "keep" }, vim.fn.readfile(outside))
+        assert.equal("file", vim.uv.fs_lstat(root .. "/.git/sidecar/review.md").type)
+        assert.same({ "Ship it." }, vim.fn.readfile(root .. "/.git/sidecar/review.md"))
+    end)
+
+    it("does not write through a storage directory that is a symlink", function()
+        local outside = vim.fn.tempname()
+        vim.fn.mkdir(outside, "p")
+
+        finally(function()
+            vim.fn.delete(outside, "rf")
+        end)
+
+        assert(vim.uv.fs_symlink(outside, root .. "/.git/sidecar"))
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        vim.cmd.stopinsert()
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Why 1?" })
+        vim.cmd.write()
+
+        assert.same({}, vim.fn.readdir(outside))
+        assert.equal(vim.log.levels.ERROR, messages[#messages].level)
+        assert.matches("sidecar\": it is a link, not a directory.", messages[#messages].message, 1, true)
+    end)
+
     it("flags comments whose code changed", function()
         vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
         _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Why 1?" })

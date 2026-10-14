@@ -827,6 +827,18 @@ describe("comments", function()
             repo.write(root, ".git/sidecar/comments.json", { vim.json.encode(data) })
         end
 
+        it("reports a comments file that is a symlink and draws nothing", function()
+            vim.fn.mkdir(root .. "/.git/sidecar", "p")
+            assert(vim.uv.fs_symlink("/dev/zero", root .. "/.git/sidecar/comments.json"))
+
+            require("sidecar").refresh_comments()
+
+            assert.equal(1, #messages)
+            assert.equal(vim.log.levels.ERROR, messages[1].level)
+            assert.matches("comments.json\": it is a link, not a file.", messages[1].message, 1, true)
+            assert.same({}, _get_drawn(0))
+        end)
+
         it("draws comments on files whose name contains two dots", function()
             local data = _valid_data()
             table.insert(data.comments, vim.tbl_extend("force", data.comments[1], { id = 2, path = "dir/a..b.lua" }))
