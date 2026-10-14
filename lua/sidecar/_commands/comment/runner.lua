@@ -45,6 +45,10 @@ local _BUFFERS = {}
 --- Whether comment boxes are hidden in every buffer. Signs remain visible.
 local _HIDDEN = false
 
+--- The comment being edited in each buffer. Its box is hidden while the editor covers it.
+---@type table<integer, integer>
+local _EDITING = {}
+
 ---@type integer? The quickfix list that shows the comments.
 local _LIST_ID = nil
 
@@ -537,8 +541,9 @@ end
 ---@param path string The file path relative to the repository root.
 ---@param comments sidecar.Comment[] Every comment of the repository. Only those on `path` are drawn.
 ---@param hidden boolean Whether to hide the comment boxes.
+---@param editing integer? The id of a comment whose box is hidden because it is being edited.
 ---@return table<integer, sidecar._CommentMarks> # The extmarks of each drawn comment id.
-local function _draw(bufnr, path, comments, hidden)
+local function _draw(bufnr, path, comments, hidden, editing)
     require("sidecar._core.highlight").define()
     vim.api.nvim_buf_clear_namespace(bufnr, M.NAMESPACE, 0, -1)
 
@@ -560,6 +565,7 @@ local function _draw(bufnr, path, comments, hidden)
             -- The box points at the first character of the line right above it.
             local indent = lines[end_row + 1]:match("^%s*"):gsub("\t", string.rep(" ", tabstop))
             local pointer = #indent
+            local shown = not hidden and comment.id ~= editing
 
             marks[comment.id] = {
                 anchor = vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, start_row, 0, {
@@ -568,7 +574,7 @@ local function _draw(bufnr, path, comments, hidden)
                     end_right_gravity = true,
                 }),
                 display = vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, end_row, 0, {
-                    virt_lines = not hidden and _to_box(comment, stale, pointer, width, tabstop) or nil,
+                    virt_lines = shown and _to_box(comment, stale, pointer, width, tabstop) or nil,
                     -- The sign sits on the line the comment is drawn under.
                     sign_text = sign or nil,
                     sign_hl_group = sign and highlight or nil,
@@ -609,8 +615,21 @@ function M.render(bufnr)
     -- Draw from the saved positions. They match the file on disk, which is
     -- what the buffer holds after it is (re)loaded. Positions of edits are
     -- saved when the buffer is written.
-    _BUFFERS[bufnr] = { root = root, path = path, marks = _draw(bufnr, path, data.comments, _HIDDEN) }
+    _BUFFERS[bufnr] =
+        { root = root, path = path, marks = _draw(bufnr, path, data.comments, _HIDDEN, _EDITING[bufnr]) }
     _track_writes(bufnr, root)
+end
+
+--- Draw the comments of a tracked buffer again, keeping their unsaved positions.
+---
+---@param bufnr integer The buffer.
+---@param data sidecar._CommentData The comments, with the latest positions from open buffers.
+local function _redraw(bufnr, data)
+    local tracked = _BUFFERS[bufnr]
+
+    if tracked and vim.api.nvim_buf_is_loaded(bufnr) then
+        tracked.marks = _draw(bufnr, tracked.path, data.comments, _HIDDEN, _EDITING[bufnr])
+    end
 end
 
 --- Show or hide comment boxes in all buffers, keeping their signs and tracked positions.
@@ -630,8 +649,8 @@ function M.toggle()
     for bufnr, tracked in pairs(_BUFFERS) do
         local data = repositories[tracked.root]
 
-        if data and vim.api.nvim_buf_is_loaded(bufnr) then
-            tracked.marks = _draw(bufnr, tracked.path, data.comments, _HIDDEN)
+        if data then
+            _redraw(bufnr, data)
         end
     end
 end
@@ -751,6 +770,12 @@ function M.comment(range, severity)
     local initial = existing and vim.split(existing.body, "\n", { plain = true }) or {}
     local shown_severity = _to_saved_severity(severity or (existing and existing.severity))
 
+    if existing then
+        -- The editor opens where the box is drawn. Hide the box so the comment is not shown twice.
+        _EDITING[bufnr] = existing.id
+        _redraw(bufnr, data)
+    end
+
     editor.open({
         window = vim.api.nvim_get_current_win(),
         row = math.min(editor_row, line_count - 1),
@@ -796,6 +821,18 @@ function M.comment(range, severity)
 
             if _save(root, latest) then
                 M.render(bufnr)
+            end
+        end,
+        on_close = function()
+            if not existing then
+                return
+            end
+
+            _EDITING[bufnr] = nil
+            local latest = _load_synced(root)
+
+            if latest then
+                _redraw(bufnr, latest)
             end
         end,
     })

@@ -310,6 +310,40 @@ describe("comments", function()
         assert.equal("Second.", _get_saved(root)[1].body)
     end)
 
+    it("hides the box of the comment being edited and keeps other comments drawn", function()
+        local source = vim.api.nvim_get_current_buf()
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        _type_and_save({ "First." })
+        require("sidecar").comment({ first_line = 3, last_line = 3, column = 1 })
+        _type_and_save({ "Other." })
+        local signs = _get_signs(source)
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+        require("sidecar").comment()
+
+        assert.same({ [2] = _box("├─ L3 ", { "Other." }) }, _get_drawn(source))
+        assert.same(signs, _get_signs(source))
+        _type_and_save({ "Second." })
+        assert.same({
+            [0] = _box("├─ L1 ", { "Second." }),
+            [2] = _box("├─ L3 ", { "Other." }),
+        }, _get_drawn(source))
+    end)
+
+    it("draws the box of the edited comment again when the editor is cancelled", function()
+        local source = vim.api.nvim_get_current_buf()
+        require("sidecar").comment({ first_line = 2, last_line = 2, column = 1 })
+        _type_and_save({ "Keep me." })
+        vim.api.nvim_buf_set_lines(source, 0, 0, false, { "-- inserted" })
+        vim.api.nvim_win_set_cursor(0, { 3, 0 })
+
+        require("sidecar").comment()
+
+        assert.same({}, _get_drawn(source))
+        vim.cmd.close()
+        assert.same({ [2] = _box("╭───┴─ L3 ", { "Keep me." }) }, _get_drawn(source))
+    end)
+
     it("does not save an empty comment", function()
         require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
         _type_and_save({ "", "" })
