@@ -312,6 +312,18 @@ describe("git.hash_objects", function()
         assert.same({ zero = vim.trim(repo.git(root, { "rev-parse", ":zero" })) }, git.hash_objects(root, { "zero" }))
     end)
 
+    it("does not run the clean filter that .gitattributes picks", function()
+        local marker = root .. "/.git/filtered"
+        repo.git(root, { "config", "filter.marker.clean", string.format("touch '%s'; cat", marker) })
+        repo.write(root, ".gitattributes", { "*.lua filter=marker" })
+
+        assert.same(
+            { ["file.lua"] = vim.trim(repo.git(root, { "hash-object", "--no-filters", "file.lua" })) },
+            git.hash_objects(root, { "file.lua" })
+        )
+        assert.equal(0, vim.fn.filereadable(marker))
+    end)
+
     it("reports a file that does not exist", function()
         local hashes, message = git.hash_objects(root, { "missing.lua" })
 

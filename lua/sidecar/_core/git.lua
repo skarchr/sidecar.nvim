@@ -185,7 +185,7 @@ end
 --- Compute the git content hash of files in the working tree.
 ---
 --- A symlink is hashed as the path it points to, the way git stores it. Other files that git cannot
---- track, e.g. a FIFO, are left out.
+--- track, e.g. a FIFO, are left out. Files are hashed as they are on disk, without git's filters.
 ---
 ---@param root string The repository root.
 ---@param paths string[] Paths relative to `root`.
@@ -226,7 +226,9 @@ function M.hash_objects(root, paths)
         return hashes, nil
     end
 
-    local output, message = _output(vim.list_extend({ "hash-object", "--" }, files), root)
+    -- The hash is only compared with the one saved by the last refresh, so skip the clean filters that
+    -- .gitattributes may pick, e.g. git-lfs, which can be slow and run on every refresh.
+    local output, message = _output(vim.list_extend({ "hash-object", "--no-filters", "--" }, files), root)
 
     if not output then
         return nil, message
