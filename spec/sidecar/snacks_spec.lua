@@ -275,6 +275,20 @@ describe("snacks provider", function()
         assert.is_false(vim.api.nvim_buf_is_loaded(item.bufnr))
     end)
 
+    it("does not read a symlink to a device for the preview", function()
+        assert(vim.uv.fs_symlink("/dev/zero", vim.fs.joinpath(root, "zero")))
+        require("sidecar").review()
+        local item = vim.fn.getqflist({ all = true }).items[3]
+        local ctx = { item = { item = item, buf = item.bufnr }, buf = vim.api.nvim_create_buf(false, true) }
+        -- Like snacks: a device is not shown.
+        package.loaded["snacks"].picker.preview.file = function() end
+
+        calls[1].options.preview(ctx)
+
+        assert.equal(vim.fs.joinpath(root, "zero"), vim.api.nvim_buf_get_name(item.bufnr))
+        assert.same({ "" }, vim.api.nvim_buf_get_lines(ctx.buf, 0, -1, false))
+    end)
+
     it("leaves a loaded buffer in the preview as it is", function()
         require("sidecar").review()
         local item = vim.fn.getqflist({ all = true }).items[1]

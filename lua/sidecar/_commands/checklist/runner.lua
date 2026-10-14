@@ -574,8 +574,10 @@ local function _preview_snacks_item(ctx)
     end
 
     local absolute = vim.fs.joinpath(_ROOT, path)
+    local stat = vim.uv.fs_stat(absolute)
 
-    if vim.fn.filereadable(absolute) == 0 then
+    -- Reading a symlink to e.g. /dev/zero would never finish.
+    if not stat or stat.type ~= "file" or vim.fn.filereadable(absolute) == 0 then
         return result
     end
 
