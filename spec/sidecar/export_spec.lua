@@ -270,8 +270,15 @@ describe("export", function()
     it("exports code through a symlink that stays inside the repository", function()
         require("sidecar").setup({ export = { register = "a", include_snippet = true } })
         assert(vim.uv.fs_symlink("a.lua", vim.fs.joinpath(root, "alias.lua")))
-        local comment =
-            { id = 1, path = "alias.lua", start_line = 1, end_line = 1, col = 1, body = "Why?", anchor_text = "return 1" }
+        local comment = {
+            id = 1,
+            path = "alias.lua",
+            start_line = 1,
+            end_line = 1,
+            col = 1,
+            body = "Why?",
+            anchor_text = "return 1",
+        }
         repo.write(root, ".git/sidecar/comments.json", { vim.json.encode({ next_id = 2, comments = { comment } }) })
 
         require("sidecar").export()

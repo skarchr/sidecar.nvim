@@ -413,8 +413,9 @@ describe("comments", function()
                 body = "Saved.",
                 anchor_text = "local a = 1",
             }
-            vim.fn.mkdir(git_dir .. "/sidecar", "p")
-            vim.fn.writefile({ vim.json.encode({ next_id = 2, comments = { saved } }) }, git_dir .. "/sidecar/comments.json")
+            local file = git_dir .. "/sidecar/comments.json"
+            vim.fn.mkdir(vim.fs.dirname(file), "p")
+            vim.fn.writefile({ vim.json.encode({ next_id = 2, comments = { saved } }) }, file)
 
             vim.cmd.edit(vim.fs.joinpath(worktree, "file.lua"))
 
