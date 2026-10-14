@@ -359,6 +359,31 @@ describe("git.stage", function()
     end)
 end)
 
+describe("git.changes", function()
+    local repo = require("helpers.repo")
+    local root
+
+    before_each(function()
+        root = repo.create({ ["file.lua"] = { "a" } })
+    end)
+
+    after_each(function()
+        repo.remove(root)
+    end)
+
+    it("does not rewrite the index of a file whose timestamp changed", function()
+        local index = vim.fn.readblob(root .. "/.git/index")
+        -- git refreshes the cached timestamp in the index when it is free to write it.
+        local later = os.time() + 60
+        assert(vim.uv.fs_utime(vim.fs.joinpath(root, "file.lua"), later, later))
+
+        assert.same({}, git.changes(root, "HEAD", 50))
+        assert.same({}, git.changes(root, "index", 50))
+
+        assert.equal(index, vim.fn.readblob(root .. "/.git/index"))
+    end)
+end)
+
 describe("git commits", function()
     local repo = require("helpers.repo")
     local root

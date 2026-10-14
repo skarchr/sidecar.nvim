@@ -427,8 +427,11 @@ function M.changes(root, base, threshold)
         return {}, nil
     end
 
+    -- Unlike `git diff`, the plumbing commands never rewrite the index, which would wake up the
+    -- index watcher and hold index.lock while other tools try to stage. They give the same hunks.
     local arguments = {
-        "diff",
+        base == "index" and "diff-files" or "diff-index",
+        "--patch",
         "-U0",
         "--no-color",
         "--no-ext-diff",
@@ -440,8 +443,10 @@ function M.changes(root, base, threshold)
     }
 
     if base ~= "index" then
-        table.insert(arguments, 2, base)
+        table.insert(arguments, base)
     end
+
+    table.insert(arguments, "--")
 
     local output, message = _output(arguments, root)
 
