@@ -320,6 +320,33 @@ describe("git.hash_objects", function()
     end)
 end)
 
+describe("git.stage", function()
+    local repo = require("helpers.repo")
+    local root
+
+    before_each(function()
+        root = repo.create({ ["a1.lua"] = { "a" }, ["a[1].lua"] = { "a" } })
+        repo.write(root, "a1.lua", { "b" })
+        repo.write(root, "a[1].lua", { "b" })
+    end)
+
+    after_each(function()
+        repo.remove(root)
+    end)
+
+    it("stages and unstages only the named file, even when its name looks like a pattern", function()
+        assert.is_nil(git.stage(root, { "a[1].lua" }))
+
+        assert.equal(" M a1.lua\nM  a[1].lua\n", repo.git(root, { "status", "--porcelain" }))
+
+        repo.git(root, { "add", "a1.lua" })
+
+        assert.is_nil(git.unstage(root, { "a[1].lua" }))
+
+        assert.equal("M  a1.lua\n M a[1].lua\n", repo.git(root, { "status", "--porcelain" }))
+    end)
+end)
+
 describe("git commits", function()
     local repo = require("helpers.repo")
     local root

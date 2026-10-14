@@ -13,7 +13,8 @@ local M = {}
 ---@return vim.SystemCompleted? # The finished process, or nil if it could not start.
 ---@return string? # The error message when git could not start.
 local function _run(arguments, cwd, stdin)
-    local command = vim.list_extend({ "git" }, arguments)
+    -- Paths are file names, never patterns: staging "a[1].lua" must not stage "a1.lua".
+    local command = vim.list_extend({ "git", "--literal-pathspecs" }, arguments)
     local ok, result = pcall(function()
         return vim.system(command, { cwd = cwd, text = true, stdin = stdin }):wait()
     end)
