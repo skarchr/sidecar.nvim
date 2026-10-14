@@ -283,6 +283,43 @@ describe("git with a base commit", function()
     end)
 end)
 
+describe("git.hash_objects", function()
+    local repo = require("helpers.repo")
+    local root
+
+    before_each(function()
+        root = repo.create({ ["file.lua"] = { "file" } })
+    end)
+
+    after_each(function()
+        repo.remove(root)
+    end)
+
+    it("hashes files and symlinks the same way git stores them", function()
+        assert(vim.uv.fs_symlink("file.lua", vim.fs.joinpath(root, "link")))
+        repo.git(root, { "add", "link" })
+
+        assert.same({
+            ["file.lua"] = vim.trim(repo.git(root, { "rev-parse", ":file.lua" })),
+            link = vim.trim(repo.git(root, { "rev-parse", ":link" })),
+        }, git.hash_objects(root, { "file.lua", "link" }))
+    end)
+
+    it("does not read through a symlink to a device", function()
+        assert(vim.uv.fs_symlink("/dev/zero", vim.fs.joinpath(root, "zero")))
+        repo.git(root, { "add", "zero" })
+
+        assert.same({ zero = vim.trim(repo.git(root, { "rev-parse", ":zero" })) }, git.hash_objects(root, { "zero" }))
+    end)
+
+    it("reports a file that does not exist", function()
+        local hashes, message = git.hash_objects(root, { "missing.lua" })
+
+        assert.is_nil(hashes)
+        assert.matches("missing.lua", message)
+    end)
+end)
+
 describe("git commits", function()
     local repo = require("helpers.repo")
     local root

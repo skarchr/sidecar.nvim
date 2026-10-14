@@ -9,12 +9,13 @@ local M = {}
 ---
 ---@param arguments string[] The arguments after `git`.
 ---@param cwd string The directory to run in.
+---@param stdin string? The text to send to git's standard input.
 ---@return vim.SystemCompleted? # The finished process, or nil if it could not start.
 ---@return string? # The error message when git could not start.
-local function _run(arguments, cwd)
+local function _run(arguments, cwd, stdin)
     local command = vim.list_extend({ "git" }, arguments)
     local ok, result = pcall(function()
-        return vim.system(command, { cwd = cwd, text = true }):wait()
+        return vim.system(command, { cwd = cwd, text = true, stdin = stdin }):wait()
     end)
 
     if not ok then
@@ -28,10 +29,11 @@ end
 ---
 ---@param arguments string[] The arguments after `git`.
 ---@param cwd string The directory to run in.
+---@param stdin string? The text to send to git's standard input.
 ---@return string? # The standard output.
 ---@return string? # The error message.
-local function _output(arguments, cwd)
-    local result, message = _run(arguments, cwd)
+local function _output(arguments, cwd, stdin)
+    local result, message = _run(arguments, cwd, stdin)
 
     if not result then
         return nil, message
@@ -181,25 +183,56 @@ end
 
 --- Compute the git content hash of files in the working tree.
 ---
+--- A symlink is hashed as the path it points to, the way git stores it. Other files that git cannot
+--- track, e.g. a FIFO, are left out.
+---
 ---@param root string The repository root.
 ---@param paths string[] Paths relative to `root`.
 ---@return table<string, string>? # Each path mapped to its hash.
 ---@return string? # The error message.
 function M.hash_objects(root, paths)
-    if vim.tbl_isempty(paths) then
-        return {}, nil
+    local hashes = {}
+    local files = {}
+
+    for _, path in ipairs(paths) do
+        local absolute = vim.fs.joinpath(root, path)
+        local stat = vim.uv.fs_lstat(absolute)
+        local kind = stat and stat.type
+
+        if kind == "link" then
+            -- `hash-object <path>` reads through a link, and a link to e.g. /dev/zero never ends.
+            local target, message = vim.uv.fs_readlink(absolute)
+
+            if not target then
+                return nil, string.format('Could not read the symlink "%s": %s', absolute, message)
+            end
+
+            local output
+            output, message = _output({ "hash-object", "--stdin" }, root, target)
+
+            if not output then
+                return nil, message
+            end
+
+            hashes[path] = vim.trim(output)
+        elseif kind == "file" or kind == nil then
+            -- Missing files are left to hash-object, which reports them.
+            table.insert(files, path)
+        end
     end
 
-    local output, message = _output(vim.list_extend({ "hash-object", "--" }, paths), root)
+    if vim.tbl_isempty(files) then
+        return hashes, nil
+    end
+
+    local output, message = _output(vim.list_extend({ "hash-object", "--" }, files), root)
 
     if not output then
         return nil, message
     end
 
-    local hashes = {}
-
     for index, hash in ipairs(M.split_lines(output)) do
-        hashes[paths[index]] = hash
+        hashes[files[index]] = hash
     end
 
     return hashes, nil

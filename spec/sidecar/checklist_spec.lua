@@ -63,6 +63,15 @@ describe("checklist", function()
         assert.equal("Sidecar review", vim.fn.getqflist({ title = 0 }).title)
     end)
 
+    it("lists a symlink without reading the file it points to", function()
+        -- Reading through this link would never finish.
+        assert(vim.uv.fs_symlink("/dev/zero", vim.fs.joinpath(root, "zero")))
+
+        require("sidecar").review()
+
+        assert.equal("[ ] untracked", _get_items(root)["zero"])
+    end)
+
     it("shows deleted files in a read-only buffer with their HEAD content", function()
         vim.fn.delete(vim.fs.joinpath(root, "deleted.lua"))
 
