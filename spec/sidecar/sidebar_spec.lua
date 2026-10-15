@@ -280,8 +280,19 @@ describe("sidebar", function()
         require("sidecar").review()
 
         local window = assert(_get_window())
-        assert.equal("Normal:SidecarSidebar,NormalNC:SidecarSidebar", vim.wo[window].winhighlight)
+        assert.equal(
+            "Normal:SidecarSidebar,NormalNC:SidecarSidebar,CursorLine:SidecarSidebarCursorLine",
+            vim.wo[window].winhighlight
+        )
         assert.equal("NormalFloat", vim.api.nvim_get_hl(0, { name = "SidecarSidebar" }).link)
+    end)
+
+    it("highlights the line under the cursor like the snacks explorer", function()
+        require("sidecar").review()
+
+        local window = assert(_get_window())
+        assert.is_true(vim.wo[window].cursorline)
+        assert.equal("Visual", vim.api.nvim_get_hl(0, { name = "SidecarSidebarCursorLine" }).link)
     end)
 
     it("shows an open or a folded directory icon instead of an arrow when mini.icons is installed", function()

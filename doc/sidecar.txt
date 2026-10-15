@@ -845,6 +845,10 @@ SidecarSidebar          The background and text of the sidebar window. Links
                         to |hl-NormalFloat|, like the folke/snacks.nvim
                         explorer. Link it to |hl-Normal| to use the editor
                         background.
+SidecarSidebarCursorLine
+                        The line under the cursor in the sidebar. Links to
+                        |hl-Visual|, like the folke/snacks.nvim explorer.
+                        Link it to |hl-CursorLine| for a fainter highlight.
 SidecarSidebarTitle     The title line of the sidebar. Links to |hl-Title|.
 SidecarSidebarDirectory Directory names in the sidebar. Links to
                         |hl-Directory|.

@@ -29,7 +29,7 @@ local _WINDOW_OPTIONS = {
     spell = false,
     statuscolumn = "",
     winfixbuf = true,
-    winhighlight = "Normal:SidecarSidebar,NormalNC:SidecarSidebar",
+    winhighlight = "Normal:SidecarSidebar,NormalNC:SidecarSidebar,CursorLine:SidecarSidebarCursorLine",
     winfixwidth = true,
     wrap = false,
 }
