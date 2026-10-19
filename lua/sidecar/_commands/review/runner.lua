@@ -91,7 +91,8 @@ local function _watch_index()
             return
         end
 
-        -- libuv sometimes passes no file name. Refresh then, to be safe.
+        -- libuv passes no file name when the platform cannot tell which file changed. That may be the
+        -- index, so refresh.
         if filename == nil or filename == "index" then
             timer:start(_INDEX_DEBOUNCE_MS, 0, refresh)
         end

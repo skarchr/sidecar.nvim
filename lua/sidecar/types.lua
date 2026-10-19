@@ -173,7 +173,7 @@
 ---@field border (string | string[])?
 ---    The border of the comment editor window. See `:help nvim_open_win()`.
 ---@field width integer?
----    The maximum width of the comment editor window.
+---    The maximum width of the comment editor window and of the boxes that show comments.
 ---@field height integer?
 ---    The height of the comment editor window.
 ---@field summary_height integer?

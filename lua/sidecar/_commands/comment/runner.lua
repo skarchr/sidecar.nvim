@@ -698,7 +698,9 @@ local function _find_at_line(data, path, line)
     return nil
 end
 
---- Get the repository of the current buffer.
+--- Get the current buffer, its repository root, and its path relative to the root.
+---
+--- Reports an error when the buffer is not a file inside a git repository.
 ---
 ---@return integer? # The buffer.
 ---@return string? # The repository root.

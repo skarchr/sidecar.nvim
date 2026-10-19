@@ -1,4 +1,4 @@
---- Run `:checkhealth sidecar` to validate the user's configuration and environment.
+--- The checks of `:checkhealth sidecar`: the user's configuration and environment.
 
 local M = {}
 

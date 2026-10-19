@@ -546,7 +546,8 @@ local function _get_buffer()
         end,
     })
 
-    -- Neovim keeps a window that shows a wiped buffer when it is the last one. Don't leave it stuck.
+    -- When the sidebar is the last window, wiping its buffer leaves the window open with another buffer.
+    -- Restore its options, or `winfixbuf` would keep that window from opening files.
     vim.api.nvim_create_autocmd("BufWipeout", {
         buffer = bufnr,
         desc = "Sidecar: Restore the window options of the sidebar windows.",

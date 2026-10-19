@@ -16,9 +16,9 @@ local _TITLE = " Sidecar comment (:w save, q cancel) "
 ---@field on_save fun(body: string): nil Called with the text when the user saves.
 ---@field on_close fun(saved: boolean)? Called once when the editor closes, after `on_save` if the user saved.
 
---- Remove empty lines from the end of `lines`.
+--- Join `lines` with newlines, dropping blank lines at the end.
 ---
----@param lines string[] The text.
+---@param lines string[] The text. Trailing blank lines are removed in place.
 ---@return string # The trimmed text, joined with newlines.
 local function _join(lines)
     while #lines > 0 and vim.trim(lines[#lines]) == "" do
@@ -93,6 +93,8 @@ function M.open(options)
     local saving = false
     local closed = false
 
+    --- Call `on_close` the first time the editor closes. Saving and wiping the buffer both report it.
+    ---
     ---@param saved boolean True if the user saved.
     local function report_closed(saved)
         if closed then

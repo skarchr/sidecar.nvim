@@ -1,4 +1,5 @@
---- The review checklist: every changed file, shown in the quickfix list with a reviewed mark.
+--- The review checklist: every changed file with a reviewed mark, kept in a quickfix list and shown
+--- with the configured provider.
 ---
 --- Files are compared with HEAD, or with a base commit picked for the review.
 
@@ -484,9 +485,9 @@ function M.toggle_reviewed()
         return
     end
 
-    -- Make sure the entries match what git reports right now.
     local index = _get_target_index()
 
+    -- Make sure the entries match what git reports right now.
     if not M.refresh(index) then
         return
     end

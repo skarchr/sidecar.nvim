@@ -1,7 +1,6 @@
---- All `sidecar` command definitions.
+--- Register the `:Sidecar` command, the `<Plug>` mappings, and the autocommand that draws saved comments.
 ---
---- Keep this file small: it runs on every Neovim startup, so it only
---- registers commands and mappings. Everything else is lazy-loaded from `lua/`.
+--- Keep this file small: it runs on every Neovim startup. Everything else is lazy-loaded from `lua/`.
 
 if vim.g.loaded_sidecar then
     return

@@ -1,7 +1,6 @@
 --- Run `git` and parse its output.
 ---
---- Every function returns its result, or `nil` and an error message that
---- names the failing command.
+--- Functions that can fail return their result, or `nil` and an error message.
 
 local M = {}
 
@@ -375,7 +374,8 @@ local function _unquote(text)
     return table.concat(bytes)
 end
 
---- Parse the output of `git diff-index --patch -U0 --src-prefix=a/ --dst-prefix=b/` into the changes of each file.
+--- Parse the output of `git diff-index` or `git diff-files` with `--patch -U0 --src-prefix=a/ --dst-prefix=b/`
+--- into the changes of each file.
 ---
 ---@param output string The raw output.
 ---@return table<string, sidecar.FileChanges> # Each changed path mapped to its changes. Binary files are left out.

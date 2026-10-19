@@ -112,6 +112,7 @@ local function _export(lens)
 
     local register = settings.register
 
+    -- Without a clipboard provider, Neovim cannot set the selection registers.
     if (register == "+" or register == "*") and vim.fn.has("clipboard") == 0 then
         register = '"'
     end

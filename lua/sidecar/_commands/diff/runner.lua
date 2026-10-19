@@ -275,6 +275,8 @@ function M.disable(bufnr)
         state.timer:close()
     end
 
+    -- The group may already be deleted, e.g. by `:augroup! sidecar_diff_1`, and deleting it again fails
+    -- with E367. Either way its autocommands are gone.
     pcall(vim.api.nvim_del_augroup_by_id, state.augroup)
 
     if vim.api.nvim_buf_is_valid(bufnr) then

@@ -255,7 +255,7 @@ describe("comments", function()
     end)
 
     it("lets other plugins forget the editor buffer when it is saved with :w", function()
-        -- e.g. a markdown language server or linter that reports diagnostics in the editor.
+        -- Like a markdown language server or linter that reports diagnostics in the editor.
         local namespace = vim.api.nvim_create_namespace("sidecar_test_editor_diagnostics")
 
         require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
