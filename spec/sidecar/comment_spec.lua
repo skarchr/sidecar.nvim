@@ -344,6 +344,54 @@ describe("comments", function()
         assert.same({ [2] = _box("╭───┴─ L3 ", { "Keep me." }) }, _get_drawn(source))
     end)
 
+    it("cancels an unchanged comment with q without asking", function()
+        local source = vim.api.nvim_get_current_buf()
+        local asked = false
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function()
+            asked = true
+        end
+
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        vim.api.nvim_feedkeys("q", "x", false)
+
+        assert.is_false(asked)
+        assert.equal(source, vim.api.nvim_get_current_buf())
+    end)
+
+    it("keeps the editor open when discarding unsaved text is declined", function()
+        local question = nil
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(items, options, on_choice)
+            question = { items = items, prompt = options.prompt }
+            on_choice("No", 1)
+        end
+
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        local editor = vim.api.nvim_get_current_buf()
+        vim.api.nvim_buf_set_lines(editor, 0, -1, false, { "Draft." })
+        vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "x", false)
+
+        assert.same({ items = { "No", "Yes" }, prompt = "Discard the unsaved comment?" }, question)
+        assert.equal(editor, vim.api.nvim_get_current_buf())
+        assert.same({ "Draft." }, vim.api.nvim_buf_get_lines(editor, 0, -1, false))
+    end)
+
+    it("discards unsaved text with q when confirmed", function()
+        local source = vim.api.nvim_get_current_buf()
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(_, _, on_choice)
+            on_choice("Yes", 2)
+        end
+
+        require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Draft." })
+        vim.api.nvim_feedkeys("q", "x", false)
+
+        assert.equal(source, vim.api.nvim_get_current_buf())
+        assert.equal(0, vim.fn.filereadable(root .. "/.git/sidecar/comments.json"))
+    end)
+
     it("does not save an empty comment", function()
         require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 })
         _type_and_save({ "", "" })
@@ -798,6 +846,10 @@ describe("comments", function()
         _type_and_save({ "Keep me." })
         require("sidecar").summary()
         vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Changed." })
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.ui.select = function(_, _, on_choice)
+            on_choice("Yes", 2)
+        end
 
         vim.api.nvim_feedkeys("q", "x", false)
 

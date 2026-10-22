@@ -563,8 +563,9 @@ COMMANDS                                                    *sidecar-commands*
                                                             *:Sidecar-comment*
 :[range]Sidecar comment
     Write a comment in a small editor under the code. Save it with `:w` or
-    `<C-s>`; cancel with `q` or `<Esc>` in normal mode. Saving an empty
-    comment cancels it, or deletes the comment you were editing.
+    `<C-s>`; cancel with `q` or `<Esc>` in normal mode. If you changed the
+    text, cancelling asks before discarding it. Saving an empty comment
+    cancels it, or deletes the comment you were editing.
 
     Without a range, comment on the cursor line and column, or edit the
     comment already on the cursor line. With a range (e.g. from visual mode),

@@ -43,7 +43,8 @@ end
 
 --- Open the comment editor.
 ---
---- Save with `:w` or `<C-s>`. Cancel with `q` or `<Esc>` in normal mode.
+--- Save with `:w` or `<C-s>`. Cancel with `q` or `<Esc>` in normal mode, which asks before discarding
+--- unsaved changes.
 ---
 ---@param options sidecar._EditorOptions How to open the editor.
 ---@return integer # The editor buffer.
@@ -114,6 +115,22 @@ function M.open(options)
         end
     end
 
+    --- Close the editor, after asking for confirmation if there are unsaved changes.
+    local function cancel()
+        if not vim.bo[bufnr].modified then
+            close()
+
+            return
+        end
+
+        -- "No" comes first: pickers preselect the first item, so a reflexive <CR> keeps the text.
+        vim.ui.select({ "No", "Yes" }, { prompt = "Discard the unsaved comment?" }, function(choice)
+            if choice == "Yes" then
+                close()
+            end
+        end)
+    end
+
     local function save()
         local body = _join(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false))
         vim.bo[bufnr].modified = false
@@ -146,8 +163,8 @@ function M.open(options)
     })
 
     vim.keymap.set({ "n", "i" }, "<C-s>", save, { buffer = bufnr, desc = "Sidecar: Save the comment." })
-    vim.keymap.set("n", "q", close, { buffer = bufnr, desc = "Sidecar: Cancel the comment." })
-    vim.keymap.set("n", "<Esc>", close, { buffer = bufnr, desc = "Sidecar: Cancel the comment." })
+    vim.keymap.set("n", "q", cancel, { buffer = bufnr, desc = "Sidecar: Cancel the comment." })
+    vim.keymap.set("n", "<Esc>", cancel, { buffer = bufnr, desc = "Sidecar: Cancel the comment." })
 
     return bufnr
 end
