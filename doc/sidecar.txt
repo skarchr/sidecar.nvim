@@ -42,7 +42,9 @@ WORKFLOW                                                    *sidecar-workflow*
    opens with the focus, and every listed file shows its inline diff when you
    enter it.
 2. Press your |<Plug>(SidecarNext)| key when you are done with a file: it
-   marks the file reviewed and opens the next unreviewed one.
+   marks the file reviewed and opens the next unreviewed one. To come back
+   to a file later, press your |<Plug>(SidecarSkip)| key instead: it opens
+   the next unreviewed file and leaves the current one unreviewed.
 3. Comment on code with |<Plug>(SidecarComment)|, in normal or visual mode.
 4. Run |:Sidecar-done| to hide the diffs. It asks whether to write an overall
    review summary (|:Sidecar-comment-summary|).
@@ -52,6 +54,7 @@ WORKFLOW                                                    *sidecar-workflow*
 A suggested set of mappings (sidecar never creates mappings for you):
 >lua
     vim.keymap.set("n", "]r", "<Plug>(SidecarNext)")
+    vim.keymap.set("n", "]s", "<Plug>(SidecarSkip)")
     vim.keymap.set("n", "[r", "<Plug>(SidecarPrev)")
     vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
     vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")
@@ -450,7 +453,7 @@ COMMANDS                                                    *sidecar-commands*
     the branch and tag names of the repository.
 
     Opening a file from the checklist, from any provider or with
-    |:Sidecar-next| and |:Sidecar-prev|, puts the cursor on its first change
+    |:Sidecar-next|, |:Sidecar-skip|, and |:Sidecar-prev|, puts the cursor on its first change
     compared to HEAD (or {rev}) and scrolls to it. New and deleted files open
     on line 1.
 
@@ -490,6 +493,12 @@ COMMANDS                                                    *sidecar-commands*
     Mark the current file reviewed and open the next unreviewed file,
     wrapping around the list. From the checklist window, open the next
     unreviewed file from the selected entry. Needs |:Sidecar-review|.
+
+                                                               *:Sidecar-skip*
+:Sidecar skip
+    Like |:Sidecar-next|, but leave the current file as it is: open the next
+    unreviewed file without marking the current one reviewed. Says so when
+    no other file is unreviewed. Needs |:Sidecar-review|.
 
                                                                *:Sidecar-prev*
 :Sidecar prev
@@ -650,6 +659,9 @@ sidecar defines these mappings but never binds them to keys. See
 <Plug>(SidecarNext)                                      *<Plug>(SidecarNext)*
     Normal mode. Same as |:Sidecar-next|.
 
+<Plug>(SidecarSkip)                                      *<Plug>(SidecarSkip)*
+    Normal mode. Same as |:Sidecar-skip|.
+
 <Plug>(SidecarPrev)                                      *<Plug>(SidecarPrev)*
     Normal mode. Same as |:Sidecar-prev|.
 
@@ -705,6 +717,9 @@ sidecar.review_pick()                                 *sidecar.review_pick()*
 
 sidecar.next()                                               *sidecar.next()*
     Same as |:Sidecar-next|.
+
+sidecar.skip()                                               *sidecar.skip()*
+    Same as |:Sidecar-skip|.
 
 sidecar.prev()                                               *sidecar.prev()*
     Same as |:Sidecar-prev|.

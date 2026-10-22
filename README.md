@@ -150,6 +150,7 @@ git config sidecar.renameThreshold 30
 | `:Sidecar review {rev}`              |                                 | Review every change since a commit, e.g. `main`. Never stages. |
 | `:Sidecar review pick`               |                                 | Pick the commit to review against from the newest commits.     |
 | `:Sidecar next`                      | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |
+| `:Sidecar skip`                      | `<Plug>(SidecarSkip)`           | Open the next unreviewed file without marking the current one. |
 | `:Sidecar prev`                      | `<Plug>(SidecarPrev)`           | Open the previous file in the checklist.                       |
 | `:Sidecar checklist`                 | `<Plug>(SidecarChecklist)`      | Show or hide the checklist (show again after a picker closed). |
 | `:Sidecar done`                      |                                 | End the review, hide the diffs, and offer to write a summary.  |
@@ -196,6 +197,7 @@ sidecar never creates key mappings. A suggested set:
 
 ```lua
 vim.keymap.set("n", "]r", "<Plug>(SidecarNext)")
+vim.keymap.set("n", "]s", "<Plug>(SidecarSkip)")
 vim.keymap.set("n", "[r", "<Plug>(SidecarPrev)")
 vim.keymap.set("n", "<leader>rl", "<Plug>(SidecarChecklist)")
 vim.keymap.set("n", "<leader>rr", "<Plug>(SidecarToggleReviewed)")

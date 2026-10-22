@@ -124,6 +124,9 @@ local _SUBCOMMANDS = {
     next = _without_arguments("next", function()
         require("sidecar").next()
     end),
+    skip = _without_arguments("skip", function()
+        require("sidecar").skip()
+    end),
     prev = _without_arguments("prev", function()
         require("sidecar").prev()
     end),
@@ -225,6 +228,10 @@ end, {
 vim.keymap.set("n", "<Plug>(SidecarNext)", function()
     require("sidecar").next()
 end, { desc = "Sidecar: Mark the file reviewed and open the next unreviewed file." })
+
+vim.keymap.set("n", "<Plug>(SidecarSkip)", function()
+    require("sidecar").skip()
+end, { desc = "Sidecar: Open the next unreviewed file without marking the file reviewed." })
 
 vim.keymap.set("n", "<Plug>(SidecarPrev)", function()
     require("sidecar").prev()

@@ -100,6 +100,7 @@ describe(":Sidecar", function()
     it("defines every <Plug> mapping", function()
         for _, name in ipairs({
             "SidecarNext",
+            "SidecarSkip",
             "SidecarPrev",
             "SidecarToggleReviewed",
             "SidecarToggleDiff",

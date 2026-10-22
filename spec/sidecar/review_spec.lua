@@ -118,6 +118,59 @@ describe("review session", function()
         )
     end)
 
+    it("reports skip without a review", function()
+        vim.cmd("Sidecar skip")
+
+        assert.same(
+            { message = "Sidecar: No review in progress. Run :Sidecar review.", level = vim.log.levels.ERROR },
+            messages[1]
+        )
+    end)
+
+    it("skips to the next unreviewed file without marking the current file reviewed", function()
+        require("sidecar").review()
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarSkip)"), "x", false)
+
+        assert.equal("b.lua", _current_file(root))
+        assert.same(
+            { "[ ] modified", "[ ] modified" },
+            vim.tbl_map(function(item)
+                return item.text
+            end, vim.fn.getqflist())
+        )
+    end)
+
+    it("skips past reviewed files and wraps around", function()
+        repo.write(root, "c.lua", { "C" })
+        require("sidecar").review()
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        require("sidecar").next()
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+
+        vim.cmd("Sidecar skip")
+
+        assert.equal("c.lua", _current_file(root))
+
+        vim.cmd("Sidecar skip")
+
+        assert.equal("a.lua", _current_file(root))
+    end)
+
+    it("says when no other file is unreviewed", function()
+        require("sidecar").review()
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        require("sidecar").next()
+
+        require("sidecar").skip()
+
+        assert.equal("a.lua", _current_file(root))
+        assert.same(
+            { message = "Sidecar: No other unreviewed files.", level = vim.log.levels.INFO },
+            messages[#messages]
+        )
+    end)
+
     it("goes to the previous file, reviewed or not", function()
         require("sidecar").review()
         require("sidecar").next()

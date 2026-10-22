@@ -41,6 +41,12 @@ function M.next()
     require("sidecar._commands.review.runner").next()
 end
 
+--- Open the next unreviewed file without marking the current file reviewed.
+function M.skip()
+    _initialize()
+    require("sidecar._commands.review.runner").skip()
+end
+
 --- Open the previous file in the review checklist.
 function M.prev()
     _initialize()

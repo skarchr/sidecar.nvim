@@ -201,8 +201,10 @@ function M.pick()
     require("sidecar._commands.review.selector").pick(root, M.start)
 end
 
---- Mark the current file reviewed and open the next unreviewed file.
-function M.next()
+--- Open the next unreviewed file after the current one, wrapping around the checklist.
+---
+---@param mark_reviewed boolean Mark the current file reviewed first.
+local function _open_next_unreviewed(mark_reviewed)
     if not _require_session() then
         return
     end
@@ -215,7 +217,7 @@ function M.next()
 
     local current = checklist.find(vim.api.nvim_get_current_buf())
 
-    if current and not entries[current].reviewed then
+    if mark_reviewed and current and not entries[current].reviewed then
         checklist.set_reviewed(entries[current], true)
         entries = checklist.refresh()
 
@@ -230,13 +232,28 @@ function M.next()
         local index = (start + offset - 1) % #entries + 1
 
         if not entries[index].reviewed then
-            checklist.jump(index)
+            -- Only a skip can wrap back to the current file: `next` marked it reviewed.
+            if index == current then
+                vim.notify("Sidecar: No other unreviewed files.", vim.log.levels.INFO)
+            else
+                checklist.jump(index)
+            end
 
             return
         end
     end
 
     vim.notify(string.format("Sidecar: All %d files are reviewed.", #entries), vim.log.levels.INFO)
+end
+
+--- Mark the current file reviewed and open the next unreviewed file.
+function M.next()
+    _open_next_unreviewed(true)
+end
+
+--- Open the next unreviewed file without marking the current file reviewed.
+function M.skip()
+    _open_next_unreviewed(false)
 end
 
 --- Open the previous file in the checklist, reviewed or not.
