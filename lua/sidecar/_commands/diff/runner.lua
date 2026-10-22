@@ -13,6 +13,10 @@ M.NAMESPACE = vim.api.nvim_create_namespace("sidecar_diff")
 ---@diagnostic disable-next-line: deprecated Kept for Neovim 0.10.
 local _diff = vim.text and vim.text.diff or vim.diff
 
+--- Scroll deleted lines horizontally along with the text. Neovim 0.10 has no `virt_lines_overflow`
+--- and always keeps virtual lines in place.
+local _VIRTUAL_LINES_OVERFLOW = vim.fn.has("nvim-0.11") == 1 and "scroll" or nil
+
 ---@class sidecar._DiffState
 ---@field root string The repository root.
 ---@field path string The file path relative to `root`.
@@ -41,14 +45,32 @@ function M.compute_hunks(old_lines, new_lines)
     return _diff(old_text, new_text, { result_type = "indices", algorithm = "histogram" })
 end
 
+--- Get the display width of the widest line of a buffer.
+---
+---@param bufnr integer The buffer.
+---@param tab string The text that replaces a tab, for the buffer's 'tabstop'.
+---@return integer # The width, in screen cells.
+local function _get_widest_line_width(bufnr, tab)
+    local widest = 0
+
+    for _, line in ipairs(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)) do
+        widest = math.max(widest, vim.fn.strdisplaywidth((line:gsub("\t", tab))))
+    end
+
+    return widest
+end
+
 --- Turn deleted lines into virtual lines that fill the width of the editor.
 ---
----@param bufnr integer The buffer, for its 'tabstop'.
+--- The lines are padded past the widest line of the buffer, so they stay filled when the window
+--- is scrolled horizontally.
+---
+---@param bufnr integer The buffer, for its 'tabstop' and its widest line.
 ---@param lines string[] The deleted lines.
 ---@return table[] # The value for the `virt_lines` extmark option.
 local function _to_virtual_lines(bufnr, lines)
     local tab = string.rep(" ", vim.bo[bufnr].tabstop)
-    local width = vim.o.columns
+    local width = _get_widest_line_width(bufnr, tab) + vim.o.columns
     local virtual_lines = {}
 
     for _, line in ipairs(lines) do
@@ -86,6 +108,7 @@ function M.render(bufnr, hunks, old_lines)
             vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, math.min(row, line_count - 1), 0, {
                 virt_lines = _to_virtual_lines(bufnr, deleted),
                 virt_lines_above = above,
+                virt_lines_overflow = _VIRTUAL_LINES_OVERFLOW,
             })
         end
     end

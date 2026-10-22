@@ -130,6 +130,22 @@ describe("inline diff", function()
         assert.same({ "    indented" }, _get_decorations(0)[2].deleted)
     end)
 
+    it("scrolls deleted lines horizontally with the text", function()
+        open_with({ "a", string.rep("x", 300), "c" })
+        vim.wo.wrap = false
+        vim.api.nvim_win_set_cursor(0, { 2, 0 })
+        vim.cmd.redraw()
+        -- Screen row 2 is the deleted "b", drawn above the long line.
+        local deleted_attr = vim.fn.screenattr(2, 1)
+
+        vim.cmd.normal({ "250zl", bang = true })
+        vim.cmd.redraw()
+
+        assert.equal(" ", vim.fn.screenstring(2, 1))
+        assert.equal(deleted_attr, vim.fn.screenattr(2, 1))
+        assert.equal(deleted_attr, vim.fn.screenattr(2, vim.api.nvim_win_get_width(0)))
+    end)
+
     it("redraws after the buffer changes", function()
         require("sidecar").setup({ diff = { debounce_ms = 0 } })
         local bufnr = open_with({ "a", "b", "c" })
