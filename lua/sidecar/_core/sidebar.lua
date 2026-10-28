@@ -480,6 +480,16 @@ local _ACTIONS = {
             end
         end,
     },
+    delete = {
+        desc = "Delete the comment under the cursor.",
+        callback = function()
+            local entry = _get_cursor_entry()
+
+            if entry and entry.kind == "child" and _VIEW and _VIEW.delete then
+                _VIEW.delete(entry.target)
+            end
+        end,
+    },
     sort = {
         desc = "Switch the comment list between file order and severity order.",
         callback = function()

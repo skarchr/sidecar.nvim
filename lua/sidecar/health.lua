@@ -4,7 +4,7 @@ local M = {}
 
 local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
 local _SUMMARY_PROMPTS = { done = true, export = true, never = true }
-local _SIDEBAR_KEYS = { "down", "up", "open", "collapse", "toggle_reviewed", "sort", "refresh", "close" }
+local _SIDEBAR_KEYS = { "down", "up", "open", "collapse", "toggle_reviewed", "delete", "sort", "refresh", "close" }
 
 --- Check that `value` is a whole number of at least `minimum`.
 ---

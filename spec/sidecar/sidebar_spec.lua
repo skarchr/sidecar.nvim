@@ -1,12 +1,14 @@
 --- Make sure the sidebar, the default provider, shows the checklist and the comments as a tree.
 
 local checklist = require("sidecar._commands.checklist.runner")
+local comment = require("sidecar._commands.comment.runner")
 local configuration = require("sidecar._core.configuration")
 local diff = require("sidecar._commands.diff.runner")
 local repo = require("helpers.repo")
 local sidebar = require("sidecar._core.sidebar")
 
 local _ORIGINAL_NOTIFY = vim.notify
+local _ORIGINAL_SELECT = vim.ui.select
 
 --- Get the sidebar window of the current tabpage.
 ---
@@ -171,6 +173,7 @@ describe("sidebar", function()
     after_each(function()
         pcall(require("sidecar").done)
         vim.notify = _ORIGINAL_NOTIFY
+        vim.ui.select = _ORIGINAL_SELECT
         _G.MiniIcons = nil
         repo.remove(root)
     end)
@@ -804,12 +807,108 @@ describe("sidebar", function()
             assert.equal("lua/sidecar/two.lua", _current_file(root))
         end)
 
-        it("does nothing on s in the checklist", function()
+        --- Replace `vim.ui.select` with a function that records each question and answers with `answer`.
+        ---
+        ---@param answer string? The item to choose, or nil to cancel.
+        ---@return string[] # The prompts asked so far.
+        local function _answer(answer)
+            local prompts = {}
+
+            vim.ui.select = function(_, options, on_choice)
+                table.insert(prompts, options.prompt)
+                on_choice(answer)
+            end
+
+            return prompts
+        end
+
+        it("asks before deleting a comment on code that is still there with d", function()
+            local bufnr = vim.api.nvim_get_current_buf()
+            vim.cmd("Sidecar comments")
+            _go_to("L1 Rename this.")
+            local prompts = _answer("No")
+
+            _press("d")
+
+            assert.same({ "Delete the comment on line 1 of lua/sidecar/two.lua?" }, prompts)
+            assert.equal(" Sidecar comments  1", _get_lines()[1])
+
+            _answer("Yes")
+            _press("d")
+
+            assert.same({
+                " Sidecar comments  0",
+                "",
+                _root_line(root),
+            }, _get_lines())
+            assert.same({}, vim.api.nvim_buf_get_extmarks(bufnr, comment.NAMESPACE, 0, -1, {}))
+        end)
+
+        it("deletes a comment on a deleted file with d without asking", function()
+            vim.cmd.edit(vim.fs.joinpath(root, "src/new.lua"))
+            _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Remove this file.")
+            vim.cmd.bwipeout({ bang = true })
+            vim.fn.delete(vim.fs.joinpath(root, "src/new.lua"))
+            vim.cmd("Sidecar comments")
+            _go_to("L1 Remove this file.")
+            local prompts = _answer("No")
+
+            _press("d")
+
+            assert.same({}, prompts)
+            assert.same({
+                " Sidecar comments  1",
+                "",
+                _root_line(root),
+                " └╴▼ lua/sidecar",
+                "   └╴two.lua 1",
+                "     └╴L1 Rename this.",
+            }, _get_lines())
+        end)
+
+        it("deletes a stale comment with d without asking", function()
+            vim.api.nvim_buf_set_lines(0, 0, -1, false, { "changed" })
+            vim.cmd("Sidecar comments")
+            _go_to("L1 Rename this.")
+            local prompts = _answer("No")
+
+            _press("d")
+
+            assert.same({}, prompts)
+            assert.equal(" Sidecar comments  0", _get_lines()[1])
+        end)
+
+        it("deletes a comment grouped by severity with d", function()
+            vim.cmd("Sidecar comments")
+            _go_to("L1 Rename this.")
+            _press("s")
+            _go_to("two.lua:L1")
+            _answer("Yes")
+
+            _press("d")
+
+            assert.equal(" Sidecar comments  0 by severity", _get_lines()[1])
+        end)
+
+        it("does nothing on d on a file line", function()
+            vim.cmd("Sidecar comments")
+            local lines = _get_lines()
+            _go_to("two.lua 1")
+            local prompts = _answer("Yes")
+
+            _press("d")
+
+            assert.same({}, prompts)
+            assert.same(lines, _get_lines())
+        end)
+
+        it("does nothing on s or d in the checklist", function()
             require("sidecar").review()
             local lines = _get_lines()
             _go_to("one.lua")
 
             _press("s")
+            _press("d")
 
             assert.same(lines, _get_lines())
         end)

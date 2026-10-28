@@ -96,6 +96,8 @@
 ---    Fold the directory under the cursor, or the directory that holds the line.
 ---@field toggle_reviewed (string | string[] | false)?
 ---    Toggle the reviewed mark of the file under the cursor.
+---@field delete (string | string[] | false)?
+---    Delete the comment under the cursor, after asking when its code is still there.
 ---@field sort (string | string[] | false)?
 ---    Switch the comment list between file order and severity order.
 ---@field refresh (string | string[] | false)?
@@ -136,6 +138,8 @@
 ---    Open a file item or the target of a child line.
 ---@field toggle (fun(item: any))?
 ---    Toggle the reviewed mark of a file item.
+---@field delete (fun(target: any))?
+---    Delete the target of a child line.
 ---@field sort (fun())?
 ---    Change the order of the list. It must redraw the sidebar with `sidebar.update()`.
 ---@field refresh (fun())?

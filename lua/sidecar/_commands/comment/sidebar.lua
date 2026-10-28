@@ -183,6 +183,13 @@ M.VIEW = {
         vim.api.nvim_win_set_cursor(0, { line, item.col - 1 })
     end,
 
+    delete = function(target)
+        -- A file or severity line holds several comments. Only a comment line deletes one.
+        if target.comment then
+            comment.delete(target.root, target.comment.id)
+        end
+    end,
+
     sort = function()
         _ORDER = _ORDER == "file" and "severity" or "file"
         sidebar.update("comments")

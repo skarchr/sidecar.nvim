@@ -901,6 +901,88 @@ function M.delete_at_cursor()
     end
 end
 
+--- Find a comment by its id.
+---
+---@param data sidecar._CommentData The comments.
+---@param id integer The id of the comment.
+---@return integer? # The index of the comment in `data.comments`.
+local function _find_by_id(data, id)
+    for index, comment in ipairs(data.comments) do
+        if comment.id == id then
+            return index
+        end
+    end
+
+    return nil
+end
+
+--- Delete a comment and draw the comments of its file again.
+---
+---@param root string The repository root.
+---@param data sidecar._CommentData The comments, with the latest positions from open buffers.
+---@param index integer The index of the comment in `data.comments`.
+local function _remove(root, data, index)
+    local path = table.remove(data.comments, index).path
+
+    if not _save(root, data) then
+        return
+    end
+
+    for bufnr, tracked in pairs(_BUFFERS) do
+        if tracked.root == root and tracked.path == path then
+            _redraw(bufnr, data)
+        end
+    end
+end
+
+--- Delete a comment by its id, after asking when the code it points at is still there.
+---
+--- A comment whose file is gone or whose code changed is deleted without asking. Such a comment
+--- cannot be reached from its file to delete it there.
+---
+---@param root string The repository root.
+---@param id integer The id of the comment.
+function M.delete(root, id)
+    local data = _load_synced(root)
+
+    if not data then
+        return
+    end
+
+    local index = _find_by_id(data, id)
+
+    if not index then
+        _error(string.format("There is no comment with id %d.", id))
+
+        return
+    end
+
+    local comment = data.comments[index]
+
+    if M.is_stale(comment, M.read_lines(root, comment.path)) then
+        _remove(root, data, index)
+
+        return
+    end
+
+    local question = string.format("Delete the comment on line %d of %s?", comment.start_line, comment.path)
+
+    -- "No" comes first: pickers preselect the first item, so a reflexive <CR> keeps the comment.
+    vim.ui.select({ "No", "Yes" }, { prompt = question }, function(choice)
+        if choice ~= "Yes" then
+            return
+        end
+
+        -- Read again: comments may have changed while the question was open.
+        local latest = _load_synced(root)
+        local latest_index = latest and _find_by_id(latest, id)
+
+        if latest and latest_index then
+            _remove(root, latest, latest_index)
+        end
+    end)
+end
+
 --- Get every comment of the repository of the current directory, sorted by file and line.
 ---
 ---@return string? # The repository root, or nil on error (already reported).

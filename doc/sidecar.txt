@@ -104,6 +104,7 @@ Every option with its default:
                     open = { "<CR>", "l", "<Right>" },
                     collapse = { "h", "<Left>" },
                     toggle_reviewed = "<Space>",
+                    delete = "d",
                     sort = "s",
                     refresh = "R",
                     close = "q",
@@ -235,6 +236,10 @@ checklist.sidebar ~
                                  the cursor there.
               `toggle_reviewed`  Toggle the reviewed mark of the file under
                                  the cursor, like |:Sidecar-toggle|.
+              `delete`           Delete the comment under the cursor in
+                                 the comment list. Asks first when its
+                                 file exists and its code has not changed.
+                                 Does nothing in the checklist.
               `sort`             Switch the comment list between file
                                  order and severity order. Does nothing in
                                  the checklist.
@@ -283,7 +288,9 @@ checklist.sidebar ~
     comments by severity instead: `Major`, then `Minor`, then `Nit`, each
     comment named `{file name}:L{line}`, in file and line order. Press it
     again to go back to the files. The title says `by severity` while the
-    comments are grouped.
+    comments are grouped. Press `d` (the `delete` key) on a comment to delete
+    it. A comment whose file was deleted or whose code changed (a stale
+    comment) is deleted at once. Otherwise you are asked first.
 
     Icons come from echasnovski/mini.icons or nvim-web-devicons when one of
     them is installed. An open directory shows `󰝰`, like the
@@ -596,7 +603,8 @@ COMMANDS                                                    *sidecar-commands*
     with |:Sidecar-comment| keeps its severity.
 
 :Sidecar comment delete                              *:Sidecar-comment-delete*
-    Delete the comment on the cursor line.
+    Delete the comment on the cursor line. To delete a comment whose file
+    is gone, press `d` on it in the comment list (|sidecar-sidebar|).
 
 :Sidecar comment summary                            *:Sidecar-comment-summary*
     Write the overall review summary, or edit the one already saved. The

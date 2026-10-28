@@ -65,6 +65,7 @@ each option.
                 open = { "<CR>", "l", "<Right>" },
                 collapse = { "h", "<Left>" },
                 toggle_reviewed = "<Space>",
+                delete = "d", -- Delete the comment under the cursor.
                 sort = "s", -- Comments in file order or by severity.
                 refresh = "R",
                 close = "q",
