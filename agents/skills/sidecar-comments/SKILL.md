@@ -71,6 +71,8 @@ comments in red and minor ones in yellow, and its comment list can group them by
 | `"minor"`  | Should be fixed, but does not block: unhandled edge cases, missing tests, misleading names, slow code. |
 | `"nit"`    | Optional polish: style, wording, small readability tweaks, matters of taste.                           |
 
+Never use `"private"`: sidecar also accepts it, but it marks the user's own reminders, which are never exported.
+
 Rate by the impact of the problem, not by how much work the fix is. When unsure between two levels, pick the lower
 one: a review where everything is major hides what matters.
 

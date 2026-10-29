@@ -190,7 +190,7 @@ function M.summary()
     require("sidecar._commands.comment.runner").summary()
 end
 
---- Copy the summary and all comments to a register and to `<git-dir>/sidecar/review.md`.
+--- Copy the summary and all comments except private ones to a register and to `<git-dir>/sidecar/review.md`.
 ---
 ---@param lens sidecar.ExportLens? Which header to use. Defaults to `"review"` while a review
 ---    session is running or when a summary is saved, and `"notes"` otherwise.

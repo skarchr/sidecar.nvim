@@ -837,6 +837,28 @@ describe("sidebar", function()
             }, _get_lines())
         end)
 
+        it("colors private comments and groups them last by severity", function()
+            vim.cmd.edit(vim.fs.joinpath(root, "src/new.lua"))
+            _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Ask Kim.", "private")
+            vim.cmd("Sidecar comments")
+
+            assert.equal("SidecarCommentPrivate", _get_status_highlight("L1 Ask Kim.", "L1"))
+
+            _go_to("Ask Kim.")
+            _press("s")
+
+            assert.same({
+                " Sidecar comments  2 by severity",
+                "",
+                _root_line(root),
+                " ├╴Nit 1",
+                " │ └╴two.lua:L1 Rename this.",
+                " └╴Private 1",
+                "   └╴new.lua:L1 Ask Kim.",
+            }, _get_lines())
+            assert.equal("SidecarCommentPrivate", _get_status_highlight("Private 1", "Private"))
+        end)
+
         it("jumps to a comment grouped by severity with <CR>", function()
             vim.cmd.edit(vim.fs.joinpath(root, "lua/sidecar/one.lua"))
             _add_comment({ first_line = 1, last_line = 1, column = 1 }, "Crashes.", "major")

@@ -378,6 +378,44 @@ describe("export", function()
         }, vim.split(vim.fn.getreg("a"), "\n"))
     end)
 
+    it("leaves private comments out", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "b.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Ask Kim about this." }, "private")
+        _add_comment({ first_line = 2, last_line = 2, column = 1 }, { "Slow." }, "minor")
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Remember to benchmark." }, "private")
+
+        require("sidecar").export("notes")
+
+        local expected = { "Notes on things to improve:", "", "1. b.lua:2 [minor]", "   Slow." }
+        assert.equal(table.concat(expected, "\n") .. "\n", vim.fn.getreg("a"))
+        assert.same(expected, vim.fn.readfile(root .. "/.git/sidecar/review.md"))
+        assert.matches("Exported 1 comments from 1 files as notes", messages[#messages].message)
+    end)
+
+    it("exports only the summary when every comment is private", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Remember to benchmark." }, "private")
+        _add_summary({ "Ship it." })
+
+        require("sidecar").export("review")
+
+        assert.equal("Ship it.\n", vim.fn.getreg("a"))
+    end)
+
+    it("warns when every comment is private and there is no summary", function()
+        vim.cmd.edit(vim.fs.joinpath(root, "a.lua"))
+        _add_comment({ first_line = 1, last_line = 1, column = 1 }, { "Remember to benchmark." }, "private")
+
+        require("sidecar").export()
+
+        assert.same(
+            { message = "Sidecar: There are no comments to export.", level = vim.log.levels.WARN },
+            messages[#messages]
+        )
+        assert.equal("", vim.fn.getreg("a"))
+    end)
+
     it("warns when there is nothing to export", function()
         require("sidecar").export()
 

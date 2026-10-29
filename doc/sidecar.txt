@@ -319,14 +319,15 @@ checklist.sidebar ~
 
     The comment list shows the commented files the same way, each followed by
     its comments as `L{line} {first line of text}`. The line number is red
-    for major comments and yellow for minor ones (see
-    |:Sidecar-comment-severity|). Press `s` (the `sort` key) to group the
-    comments by severity instead: `Major`, then `Minor`, then `Nit`, each
-    comment named `{file name}:L{line}`, in file and line order. Press it
-    again to go back to the files. The title says `by severity` while the
-    comments are grouped. Press `d` (the `delete` key) on a comment to delete
-    it. A comment whose file was deleted or whose code changed (a stale
-    comment) is deleted at once. Otherwise you are asked first.
+    for major comments, yellow for minor ones, and the hint color for
+    private ones (see |:Sidecar-comment-severity|). Press `s` (the `sort`
+    key) to group the comments by severity instead: `Major`, then `Minor`,
+    then `Nit`, then `Private`, each comment named `{file name}:L{line}`, in
+    file and line order. Press it again to go back to the files. The title
+    says `by severity` while the comments are grouped. Press `d` (the
+    `delete` key) on a comment to delete it. A comment whose file was deleted
+    or whose code changed (a stale comment) is deleted at once. Otherwise you
+    are asked first.
 
     Icons come from echasnovski/mini.icons or nvim-web-devicons when one of
     them is installed. An open directory shows `󰝰`, like the
@@ -994,7 +995,10 @@ COMMANDS                                                    *sidecar-commands*
                 border (`SidecarCommentMinor`).
         `nit`     Optional polish. Drawn like any other comment: a comment
                 without a severity is a nit.
-    Major and minor comments name their severity in the title, e.g.
+        `private` A reminder or follow-up for yourself. Never exported
+                (|:Sidecar-export|). Drawn in the hint color
+                (`SidecarCommentPrivate`).
+    Major, minor, and private comments name their severity in the title, e.g.
     `L5 · major`, and color their sign. Agents rate their comments with the
     |sidecar-agent-skill|, so you can deal with the major ones first: group
     them with the `sort` key of the sidebar (|sidecar-sidebar|).
@@ -1002,7 +1006,8 @@ COMMANDS                                                    *sidecar-commands*
     Without a range, change the severity of the comment on the cursor line,
     or write a new comment with {severity} when there is none. With a range,
     write a new comment on those lines with {severity}. Editing a comment
-    with |:Sidecar-comment| keeps its severity.
+    with |:Sidecar-comment| keeps its severity. To share a private comment
+    after all, give it another severity, e.g. `:Sidecar comment nit`.
 
 :Sidecar comment delete                              *:Sidecar-comment-delete*
     Delete the comment on the cursor line. To delete a comment whose file
@@ -1019,9 +1024,9 @@ COMMANDS                                                    *sidecar-commands*
 :Sidecar comments
     Show every comment of the repository with
     |sidecar-config-checklist.provider|. When the sidebar shows the comments,
-    close it instead. In the quickfix list, major comments are errors and
-    minor comments warnings, so Trouble and the snacks picker show them as
-    such.
+    close it instead. In the quickfix list, major comments are errors,
+    minor comments warnings, and private comments notes, so Trouble and the
+    snacks picker show them as such.
 
 :Sidecar comments toggle                            *:Sidecar-comments-toggle*
     Show or hide comment boxes in all buffers, including files opened later
@@ -1038,7 +1043,8 @@ COMMANDS                                                    *sidecar-commands*
                                                              *:Sidecar-export*
 :Sidecar export [review|notes]
     Copy the summary and every comment to |sidecar-config-export.register|
-    and write them to `<git-dir>/sidecar/review.md`.
+    and write them to `<git-dir>/sidecar/review.md`. Private comments
+    (|:Sidecar-comment-severity|) are left out.
 
     The export has two lenses that differ only in the header above the
     numbered comments (|sidecar-config-export.header|). Without an argument,
@@ -1190,8 +1196,8 @@ sidecar.search({mode}, {query})                            *sidecar.search()*
 sidecar.comment({range}, {severity})                      *sidecar.comment()*
     Same as |:Sidecar-comment|. {range} is optional:
     `{ first_line = 2, last_line = 4, column = 1 }` (all 1-based).
-    {severity} is optional: `"major"`, `"minor"`, or `"nit"`. With it, it is
-    the same as |:Sidecar-comment-severity|.
+    {severity} is optional: `"major"`, `"minor"`, `"nit"`, or `"private"`.
+    With it, it is the same as |:Sidecar-comment-severity|.
 
 sidecar.delete_comment()                           *sidecar.delete_comment()*
     Same as |:Sidecar-comment-delete|.
@@ -1267,6 +1273,8 @@ SidecarCommentMajor     The border, title, sign, and line numbers of major
                         comments. Links to `DiagnosticError`.
 SidecarCommentMinor     The border, title, sign, and line numbers of minor
                         comments. Links to `DiagnosticWarn`.
+SidecarCommentPrivate   The border, title, sign, and line numbers of private
+                        comments. Links to `DiagnosticHint`.
 SidecarCommentBorder    The border of comment boxes. Links to
                         |hl-FloatBorder|.
 SidecarCommentTitle     The title of comment boxes. Links to |hl-FloatTitle|.

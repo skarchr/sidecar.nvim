@@ -652,6 +652,35 @@ describe("comments", function()
             assert.same({ [1] = _box("╭───┴─ L1-2 ", { "Look again." }) }, _get_drawn(0))
         end)
 
+        it("draws a private comment written from the command in its own color", function()
+            vim.cmd("Sidecar comment private")
+
+            assert.equal(" Sidecar private comment (:w save, q cancel) ", vim.api.nvim_win_get_config(0).title[1][1])
+            _type_and_save({ "Ask Kim." })
+
+            assert.equal("private", _get_saved(root)[1].severity)
+            assert.same({ [0] = _box("├─ L1 · private ", { "Ask Kim." }) }, _get_drawn(0))
+            assert.same({
+                { "SidecarCommentPrivate", "SidecarCommentPrivate", "SidecarCommentPrivate" },
+                { "SidecarCommentPrivate", "SidecarCommentText", "SidecarCommentPrivate" },
+            }, _get_box_highlights(0, 0))
+            assert.same({ [0] = { text = "c", highlight = "SidecarCommentPrivate" } }, _get_signs(0))
+        end)
+
+        it("makes the comment on the cursor line private and public again", function()
+            require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 }, "minor")
+            _type_and_save({ "Follow up." })
+            vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+            vim.cmd("Sidecar comment private")
+
+            assert.same({ "Follow up.", "private" }, { _get_saved(root)[1].body, _get_saved(root)[1].severity })
+
+            vim.cmd("Sidecar comment minor")
+
+            assert.same({ "Follow up.", "minor" }, { _get_saved(root)[1].body, _get_saved(root)[1].severity })
+        end)
+
         it("keeps the severity when the comment is edited", function()
             require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 }, "minor")
             _type_and_save({ "First." })
@@ -684,7 +713,8 @@ describe("comments", function()
             require("sidecar").comment(nil, "blocker")
 
             assert.same({
-                message = 'Sidecar: Unknown comment severity "blocker". Expected "major", "minor", or "nit".',
+                message = 'Sidecar: Unknown comment severity "blocker". '
+                    .. 'Expected "major", "minor", "nit", or "private".',
                 level = vim.log.levels.ERROR,
             }, messages[1])
             assert.equal(path, vim.api.nvim_buf_get_name(0))
@@ -695,11 +725,14 @@ describe("comments", function()
             table.sort(completions)
 
             assert.same({ "major", "minor" }, completions)
+            assert.same({ "private" }, vim.fn.getcompletion("Sidecar comment pr", "cmdline"))
         end)
 
-        it("lists major and minor comments as errors and warnings in the quickfix list", function()
+        it("lists major, minor, and private comments as errors, warnings, and notes in quickfix", function()
             require("sidecar").comment({ first_line = 1, last_line = 1, column = 1 }, "major")
             _type_and_save({ "Major." })
+            require("sidecar").comment({ first_line = 2, last_line = 2, column = 1 }, "private")
+            _type_and_save({ "Private." })
             require("sidecar").comment({ first_line = 3, last_line = 3, column = 1 }, "minor")
             _type_and_save({ "Minor." })
             require("sidecar").comment({ first_line = 4, last_line = 4, column = 1 })
@@ -708,7 +741,7 @@ describe("comments", function()
             vim.cmd("Sidecar comments")
 
             assert.same(
-                { { "Major.", "E" }, { "Minor.", "W" }, { "Nit.", "" } },
+                { { "Major.", "E" }, { "Private.", "N" }, { "Minor.", "W" }, { "Nit.", "" } },
                 vim.tbl_map(function(item)
                     return { item.text, item.type }
                 end, vim.fn.getqflist())

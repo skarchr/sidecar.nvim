@@ -15,16 +15,18 @@ M.NAMESPACE = vim.api.nvim_create_namespace("sidecar_comment")
 local _FILE = "comments.json"
 
 --- The severities a comment can have, most important first. A comment without one is a nit.
+--- Private comments are the user's own reminders: they are never exported.
 ---@type sidecar.CommentSeverity[]
-M.SEVERITIES = { "major", "minor", "nit" }
+M.SEVERITIES = { "major", "minor", "nit", "private" }
 
 --- The highlight group of each severity that has its own color. Nits use the default colors.
 ---@type table<sidecar.CommentSeverity, string>
-local _SEVERITY_HIGHLIGHTS = { major = "SidecarCommentMajor", minor = "SidecarCommentMinor" }
+local _SEVERITY_HIGHLIGHTS =
+    { major = "SidecarCommentMajor", minor = "SidecarCommentMinor", private = "SidecarCommentPrivate" }
 
 --- The quickfix item type of each severity that has one, so Trouble and snacks show it as a diagnostic.
 ---@type table<sidecar.CommentSeverity, string>
-local _SEVERITY_TYPES = { major = "E", minor = "W" }
+local _SEVERITY_TYPES = { major = "E", minor = "W", private = "N" }
 
 ---@class sidecar._CommentData
 ---@field next_id integer The id of the next new comment.
@@ -137,7 +139,7 @@ local function _find_invalid_field(comment)
     end
 
     if comment.severity ~= nil and not vim.list_contains(M.SEVERITIES, comment.severity) then
-        return "severity", comment.severity, '"major", "minor", or "nit"'
+        return "severity", comment.severity, '"major", "minor", "nit", or "private"'
     end
 
     return nil
@@ -742,7 +744,12 @@ end
 ---    changes the severity of the comment on the cursor line instead of editing it.
 function M.comment(range, severity)
     if severity ~= nil and not vim.list_contains(M.SEVERITIES, severity) then
-        _error(string.format('Unknown comment severity "%s". Expected "major", "minor", or "nit".', tostring(severity)))
+        _error(
+            string.format(
+                'Unknown comment severity "%s". Expected "major", "minor", "nit", or "private".',
+                tostring(severity)
+            )
+        )
 
         return
     end

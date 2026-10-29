@@ -92,11 +92,16 @@ end
 ---
 ---@param lens sidecar.ExportLens Which header to use.
 local function _export(lens)
-    local root, comments, summary = comments_runner.all()
+    local root, all, summary = comments_runner.all()
 
     if not root then
         return
     end
+
+    -- Private comments are the user's own reminders, not feedback for the agent.
+    local comments = vim.tbl_filter(function(comment)
+        return comments_runner.get_severity(comment) ~= "private"
+    end, all)
 
     if vim.tbl_isempty(comments) and not summary then
         vim.notify("Sidecar: There are no comments to export.", vim.log.levels.WARN)
@@ -147,7 +152,8 @@ local function _export(lens)
     )
 end
 
---- Copy the summary and all comments to the configured register and to `<git-dir>/sidecar/review.md`.
+--- Copy the summary and all comments except private ones to the configured register and to
+--- `<git-dir>/sidecar/review.md`.
 ---
 --- With `comment.summary_prompt = "export"`, a review export first opens the summary editor.
 ---

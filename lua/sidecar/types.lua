@@ -466,6 +466,7 @@
 ---| "major" # Must be fixed, e.g. a bug. Drawn in red.
 ---| "minor" # Should be fixed, but does not block. Drawn in yellow.
 ---| "nit" # Optional polish. Comments without a severity are nits.
+---| "private" # A reminder for yourself. Never exported. Drawn in the hint color.
 
 ---@class sidecar.Comment
 ---    One review comment.

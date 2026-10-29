@@ -193,6 +193,9 @@ local _SUBCOMMANDS = {
         nit = function(options)
             require("sidecar").comment(_get_comment_range(options), "nit")
         end,
+        private = function(options)
+            require("sidecar").comment(_get_comment_range(options), "private")
+        end,
         delete = function()
             require("sidecar").delete_comment()
         end,

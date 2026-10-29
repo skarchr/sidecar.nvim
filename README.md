@@ -11,7 +11,8 @@ Review an AI agent's changes without leaving Neovim.
   removed and the lines of deleted files.
 - **Comments**: notes attached to a file, a line range and a column, drawn in a box under the code with a `c` in the
   sign column. Rate them `major` (red border), `minor` (yellow), or `nit` (the default), and group them by severity in
-  the sidebar. Export them all as one block to paste into the agent.
+  the sidebar. Export them all as one block to paste into the agent. Mark a comment `private` to keep it as a reminder
+  for yourself: it is never exported.
 
 Changes are compared to `HEAD` (staged, unstaged and untracked). Review data is stored in the repository's git
 directory, so it never shows up in `git status` and every worktree has its own.
@@ -194,7 +195,7 @@ git config sidecar.renameThreshold 30
 | `:Sidecar search grep [text]`        | `<Plug>(SidecarSearchGrep)`     | Find plain text in added, removed, and unchanged lines.        |
 |                                      | `<Plug>(SidecarSearchWord)`     | Grep the changes for the word under the cursor or selection.   |
 | `:[range]Sidecar comment`            | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
-| `:[range]Sidecar comment {severity}` |                                 | Rate a comment `major`, `minor`, or `nit`, or write a new one. |
+| `:[range]Sidecar comment {severity}` |                                 | Rate a comment `major`, `minor`, `nit`, or `private`.          |
 | `:Sidecar comment delete`            | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
 | `:Sidecar comment summary`           | `<Plug>(SidecarSummary)`        | Write or edit the overall review summary.                      |
 | `:Sidecar comments`                  | `<Plug>(SidecarComments)`       | Show or hide every comment (sidebar, quickfix, Trouble, ...).  |
@@ -225,6 +226,9 @@ Please address these review comments:
 Major and minor comments are named in brackets; nits, the default, are not. A comment's severity also sets its
 color: a red border for `major` and a yellow one for `minor`. Rate a comment with `:Sidecar comment major` (or `minor`,
 `nit`) on its line, or pass a range to write a new comment with that severity.
+
+A `private` comment (`:Sidecar comment private`) is a reminder or follow-up for yourself. It is drawn in the hint color
+and listed like any other comment, but never exported. Give it another severity to share it after all.
 
 ### Keymaps
 
