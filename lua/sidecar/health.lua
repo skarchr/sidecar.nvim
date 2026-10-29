@@ -5,8 +5,19 @@ local M = {}
 local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
 local _SUMMARY_PROMPTS = { done = true, export = true, never = true }
 local _SEARCH_CHANGES = { "added", "removed", "unchanged" }
-local _SIDEBAR_KEYS =
-    { "down", "up", "open", "collapse", "toggle_reviewed", "delete", "sort", "refresh", "search", "close" }
+local _SIDEBAR_KEYS = {
+    "down",
+    "up",
+    "open",
+    "collapse",
+    "toggle_collapse_all",
+    "toggle_reviewed",
+    "delete",
+    "sort",
+    "refresh",
+    "search",
+    "close",
+}
 local _SEARCH_KEYS = {
     "open",
     "next",

@@ -66,6 +66,7 @@ each option.
                 up = { "k", "<Up>" },
                 open = { "<CR>", "l", "<Right>" },
                 collapse = { "h", "<Left>" },
+                toggle_collapse_all = "Z", -- Fold every folder, or unfold them all.
                 toggle_reviewed = "<Space>",
                 delete = "d", -- Delete the comment under the cursor.
                 sort = "s", -- Comments in file order or by severity.
@@ -251,8 +252,8 @@ vim.keymap.set({ "n", "x" }, "<leader>r*", "<Plug>(SidecarSearchWord)")
 ### Sidebar
 
 By default the checklist and the comments show in a sidebar on the right, with the changed files as a tree. Move with
-`j`/`k`, open a file or fold a folder with `l` or `<CR>`, fold with `h`, mark a file reviewed with `<Space>`, and close
-with `q`. See `:help sidecar-sidebar` for every key and for bufferline.nvim offsets.
+`j`/`k`, open a file or fold a folder with `l` or `<CR>`, fold with `h`, fold or unfold every folder with `Z`, mark a file
+reviewed with `<Space>`, and close with `q`. See `:help sidecar-sidebar` for every key and for bufferline.nvim offsets.
 
 ### Search
 

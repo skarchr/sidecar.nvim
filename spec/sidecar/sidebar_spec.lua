@@ -547,6 +547,49 @@ describe("sidebar", function()
         assert.equal(6, vim.api.nvim_win_get_cursor(0)[1])
     end)
 
+    it("folds every directory with Z, nested ones included, and unfolds them all again", function()
+        repo.write(root, "src/lib/deep.lua", { "deep" })
+        require("sidecar").review()
+        _go_to("deep.lua")
+
+        _press("Z")
+
+        assert.same(
+            { " ├╴▶ lua/sidecar", " ├╴▶ src", " ├╴D gone.lua", " └╴R renamed.lua" },
+            vim.list_slice(_get_lines(), 4)
+        )
+        -- The file under the cursor is hidden, so the cursor moves to the top-level directory that holds it.
+        assert.equal(5, vim.api.nvim_win_get_cursor(0)[1])
+
+        -- The nested directory is folded too.
+        _press("l")
+
+        assert.same(
+            { " ├╴▼ src", " │ ├╴▶ lib", " │ └╴? new.lua" },
+            vim.list_slice(_get_lines(), 5, 7)
+        )
+
+        -- Not every directory is folded, so Z folds them all again.
+        _press("Z")
+
+        assert.same({ " ├╴▶ lua/sidecar", " ├╴▶ src" }, vim.list_slice(_get_lines(), 4, 5))
+
+        _press("Z")
+
+        assert.same({
+            " ├╴▼ lua/sidecar",
+            " │ └╴M one.lua",
+            " ├╴▼ src",
+            " │ ├╴▼ lib",
+            " │ │ └╴? deep.lua",
+            " │ └╴? new.lua",
+            " ├╴D gone.lua",
+            " └╴R renamed.lua",
+        }, vim.list_slice(_get_lines(), 4))
+        -- The cursor stays on the directory it was on.
+        assert.equal(" ├╴▼ src", _get_lines()[vim.api.nvim_win_get_cursor(0)[1]])
+    end)
+
     it("replaces the default keys of an action with a configured list", function()
         vim.g.sidecar_configuration = { checklist = { sidebar = { keys = { collapse = { "-" } } } } }
         require("sidecar").review()

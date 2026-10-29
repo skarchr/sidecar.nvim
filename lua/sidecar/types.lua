@@ -105,6 +105,8 @@
 ---    Open the file or comment under the cursor, or fold the directory.
 ---@field collapse (string | string[] | false)?
 ---    Fold the directory under the cursor, or the directory that holds the line.
+---@field toggle_collapse_all (string | string[] | false)?
+---    Fold every directory, or unfold them all when they are all folded.
 ---@field toggle_reviewed (string | string[] | false)?
 ---    Toggle the reviewed mark of the file under the cursor.
 ---@field delete (string | string[] | false)?

@@ -109,6 +109,7 @@ Every option with its default:
                     up = { "k", "<Up>" },
                     open = { "<CR>", "l", "<Right>" },
                     collapse = { "h", "<Left>" },
+                    toggle_collapse_all = "Z",
                     toggle_reviewed = "<Space>",
                     delete = "d",
                     sort = "s",
@@ -261,6 +262,10 @@ checklist.sidebar ~
                                  file, a comment, or a folded directory,
                                  fold the directory that holds it and move
                                  the cursor there.
+              `toggle_collapse_all`
+                                 Fold every directory. When they are all
+                                 folded, unfold them all. A cursor inside
+                                 a folded directory moves to it.
               `toggle_reviewed`  Toggle the reviewed mark of the file under
                                  the cursor, like |:Sidecar-toggle|.
               `delete`           Delete the comment under the cursor in

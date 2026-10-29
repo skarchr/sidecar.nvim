@@ -18,6 +18,7 @@ M.DEFAULTS = {
                 up = { "k", "<Up>" },
                 open = { "<CR>", "l", "<Right>" },
                 collapse = { "h", "<Left>" },
+                toggle_collapse_all = "Z",
                 toggle_reviewed = "<Space>",
                 delete = "d",
                 sort = "s",

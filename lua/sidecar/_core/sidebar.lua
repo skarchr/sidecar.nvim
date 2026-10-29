@@ -65,6 +65,9 @@ local _VIEW = nil
 ---@type table<string, table<string, boolean>> View name to the paths of its collapsed directories.
 local _COLLAPSED = {}
 
+---@type string[] The paths of every directory of the view, folded or not, as of the last redraw.
+local _DIRECTORIES = {}
+
 ---@type table<integer, sidecar._SidebarLine> Line number to what it shows. The title and root lines have none.
 local _LINES = {}
 
@@ -148,6 +151,24 @@ local function _append(line, chunks, row, highlights)
     end
 
     return line
+end
+
+--- List the paths of every directory in a tree, including the ones inside folded directories.
+---
+---@param nodes sidecar.TreeNode[] The tree from `tree.build()`.
+---@param paths string[]? Filled and returned. Used by recursion.
+---@return string[] # The directory paths.
+local function _list_directories(nodes, paths)
+    paths = paths or {}
+
+    for _, node in ipairs(nodes) do
+        if node.kind == "directory" then
+            table.insert(paths, node.path)
+            _list_directories(assert(node.children), paths)
+        end
+    end
+
+    return paths
 end
 
 --- Find the line that shows `key`.
@@ -244,7 +265,10 @@ local function _render()
     ---@type table<integer, string> Depth to the path of the last directory drawn at that depth.
     local directories = {}
 
-    for _, row in ipairs(tree.flatten(tree.build(items), collapsed)) do
+    local nodes = tree.build(items)
+    _DIRECTORIES = _list_directories(nodes)
+
+    for _, row in ipairs(tree.flatten(nodes, collapsed)) do
         local node = row.node
         local parent = directories[row.depth - 1]
 
@@ -493,6 +517,43 @@ local _ACTIONS = {
             collapsed[directory] = true
             _render()
             vim.api.nvim_win_set_cursor(0, { assert(_find_line("directory:" .. directory)), 0 })
+        end,
+    },
+    toggle_collapse_all = {
+        desc = "Fold every directory, or unfold them all when they are all folded.",
+        callback = function()
+            if not _VIEW then
+                return
+            end
+
+            local entry = _get_cursor_entry()
+            local collapsed = _get_collapsed(_VIEW.name)
+            local all_folded = vim.iter(_DIRECTORIES):all(function(path)
+                return collapsed[path] == true
+            end)
+
+            if all_folded then
+                _COLLAPSED[_VIEW.name] = {}
+            else
+                for _, path in ipairs(_DIRECTORIES) do
+                    collapsed[path] = true
+                end
+            end
+
+            _render()
+
+            if not entry or _find_line(entry.key) then
+                return
+            end
+
+            -- The line under the cursor is now hidden. Move to the top-level directory that holds it.
+            for line, other in pairs(_LINES) do
+                if other.kind == "directory" and vim.startswith(entry.path, other.path .. "/") then
+                    vim.api.nvim_win_set_cursor(0, { line, 0 })
+
+                    return
+                end
+            end
         end,
     },
     toggle_reviewed = {
@@ -836,6 +897,7 @@ end
 function M.reset()
     _VIEW = nil
     _COLLAPSED = {}
+    _DIRECTORIES = {}
     _LINES = {}
 end
 
