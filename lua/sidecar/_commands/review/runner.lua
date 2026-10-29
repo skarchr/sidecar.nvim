@@ -2,16 +2,21 @@
 --- automatically and commands to step through the unreviewed files.
 ---
 --- A session compares with HEAD, or with a base commit that stays fixed until the session ends.
+--- The base commit is saved, so a review that was running when Neovim quit resumes on the next start.
 
 local checklist = require("sidecar._commands.checklist.runner")
 local diff = require("sidecar._commands.diff.runner")
 local git = require("sidecar._core.git")
 local sidebar = require("sidecar._core.sidebar")
+local store = require("sidecar._core.store")
 
 local M = {}
 
 --- Milliseconds to wait after the git index changes before refreshing the checklist.
 local _INDEX_DEBOUNCE_MS = 200
+
+--- The file that remembers the base commit of the unfinished review.
+local _SESSION_FILE = "session.json"
 
 ---@type integer? The autocommand group of the active session.
 local _AUGROUP = nil
@@ -110,6 +115,42 @@ local function _watch_index()
     _TIMER = timer
 end
 
+--- Read the base commit of the unfinished review, e.g. one that was running when Neovim quit.
+---
+---@param root string The repository root.
+---@return string? # The hash of the base commit, or nil if no review against a base commit was saved.
+---@return string? # The error message.
+local function _read_saved_base(root)
+    local session, message = store.read(root, _SESSION_FILE)
+
+    if not session then
+        return nil, message
+    end
+
+    if session.base ~= nil and type(session.base) ~= "string" then
+        return nil,
+            string.format(
+                'Could not read "%s": "base" must be a commit hash, got %s.',
+                store.path(root, _SESSION_FILE) or _SESSION_FILE,
+                vim.inspect(session.base)
+            )
+    end
+
+    return session.base, nil
+end
+
+--- Save the base commit of the review, so `:Sidecar review` resumes it after Neovim restarts.
+---
+---@param root string The repository root.
+---@param base string? The hash of the base commit, or nil to forget the saved one.
+local function _save_base(root, base)
+    local message = store.write(root, _SESSION_FILE, base and { base = base } or vim.empty_dict())
+
+    if message then
+        vim.notify("Sidecar: Cannot save the review to resume it later: " .. message, vim.log.levels.ERROR)
+    end
+end
+
 --- Offer to pick a base commit when there are no uncommitted changes to review.
 local function _offer_pick()
     -- vim.ui.select instead of confirm(): pickers like snacks draw it with a proper cursor.
@@ -124,23 +165,54 @@ end
 
 --- Start a review of the repository in the current directory.
 ---
----@param rev string? The commit to compare with, e.g. `"main"` or a hash. Defaults to HEAD, which
----    reviews the uncommitted changes. Any other commit reviews every change since it, committed or not.
+---@param rev string? The commit to compare with, e.g. `"main"` or a hash. Defaults to the base commit of
+---    the unfinished review, else HEAD, which reviews the uncommitted changes. Any other commit reviews every
+---    change since it, committed or not.
 function M.start(rev)
-    local base = nil
+    local root, message = git.root(vim.fn.getcwd())
+
+    if not root then
+        vim.notify("Sidecar review: " .. (message or "Not inside a git repository."), vim.log.levels.ERROR)
+
+        return
+    end
+
+    local base
+    local resumed = false
 
     if rev then
-        local root, message = git.root(vim.fn.getcwd())
-
-        if root then
-            base, message = git.resolve(root, rev)
-        end
+        base, message = git.resolve(root, rev)
 
         if not base then
-            vim.notify("Sidecar review: " .. (message or "Not inside a git repository."), vim.log.levels.ERROR)
+            vim.notify("Sidecar review: " .. message, vim.log.levels.ERROR)
 
             return
         end
+    else
+        local saved
+        saved, message = _read_saved_base(root)
+
+        if message then
+            vim.notify("Sidecar review: " .. message, vim.log.levels.ERROR)
+
+            return
+        end
+
+        -- The commit is gone when e.g. its branch was rebased and git collected the old commits.
+        if saved and not git.resolve(root, saved) then
+            vim.notify(
+                string.format(
+                    "Sidecar: The unfinished review compares with %s, which is no longer a commit. "
+                        .. "Reviewing the uncommitted changes instead.",
+                    saved:sub(1, 7)
+                ),
+                vim.log.levels.WARN
+            )
+            saved = nil
+        end
+
+        base = saved
+        resumed = saved ~= nil
     end
 
     -- Diffs of the previous session may compare with another commit.
@@ -155,6 +227,11 @@ function M.start(rev)
     end
 
     if vim.tbl_isempty(entries) then
+        -- Resuming a review with nothing left to review would say so on every start.
+        if resumed then
+            _save_base(root, nil)
+        end
+
         if base then
             vim.notify(
                 string.format("Sidecar: There are no changes since %s to review.", checklist.base_label()),
@@ -165,6 +242,12 @@ function M.start(rev)
         end
 
         return
+    end
+
+    _save_base(root, base)
+
+    if resumed then
+        vim.notify(string.format("Sidecar: Resumed the review since %s.", checklist.base_label()), vim.log.levels.INFO)
     end
 
     _AUGROUP = vim.api.nvim_create_augroup("sidecar_review", { clear = true })
@@ -293,6 +376,7 @@ function M.done()
     _AUGROUP = nil
     _unwatch_index()
     diff.disable_all()
+    _save_base(assert(checklist.root()), nil)
 
     -- A search in the sidebar searches the changes of the review, so it ends with it.
     if sidebar.is_showing("checklist") or sidebar.is_showing("search") then
@@ -360,6 +444,18 @@ function M.status(bufnr)
     local base = checklist.base() and checklist.base_label() or nil
 
     return { reviewed = reviewed, total = #entries, current = current, base = base }
+end
+
+--- Forget the running review without ending it, as if Neovim quit. Used by unit tests.
+function M.reset()
+    if _AUGROUP then
+        vim.api.nvim_del_augroup_by_id(_AUGROUP)
+        _AUGROUP = nil
+    end
+
+    _unwatch_index()
+    diff.disable_all()
+    checklist.reset()
 end
 
 return M

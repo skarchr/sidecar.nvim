@@ -179,7 +179,7 @@ git config sidecar.renameThreshold 30
 
 | Command                              | Mapping                         | Description                                                    |
 | ------------------------------------ | ------------------------------- | -------------------------------------------------------------- |
-| `:Sidecar review`                    |                                 | List changed files, open the first, and show diffs on enter.   |
+| `:Sidecar review`                    |                                 | Review uncommitted changes, or resume an unfinished review.    |
 | `:Sidecar review {rev}`              |                                 | Review every change since a commit, e.g. `main`. Never stages. |
 | `:Sidecar review pick`               |                                 | Pick the commit to review against from the newest commits.     |
 | `:Sidecar next`                      | `<Plug>(SidecarNext)`           | Mark the current file reviewed, open the next unreviewed file. |

@@ -486,6 +486,127 @@ describe("review against a base commit", function()
         assert.equal("[x] modified", get_items()["a.lua"])
     end)
 
+    describe("after Neovim restarts", function()
+        local review = require("sidecar._commands.review.runner")
+
+        --- Write the saved review session as if an earlier Neovim had saved it.
+        ---
+        ---@param text string The contents of `session.json`.
+        local function write_session(text)
+            vim.fn.mkdir(vim.fs.joinpath(root, ".git", "sidecar"), "p")
+            repo.write(root, ".git/sidecar/session.json", { text })
+        end
+
+        it("resumes the unfinished review against its base with its reviewed marks", function()
+            repo.write(root, "b.lua", { "B" })
+            require("sidecar").review(base)
+            require("sidecar").next()
+            review.reset()
+
+            vim.cmd("Sidecar review")
+
+            assert.same(
+                { ["a.lua"] = "[x] modified", ["b.lua"] = "[ ] modified", ["gone.lua"] = "[ ] deleted" },
+                get_items()
+            )
+            assert.equal(base:sub(1, 7), require("sidecar").status().base)
+            assert.same({
+                message = string.format("Sidecar: Resumed the review since %s.", base:sub(1, 7)),
+                level = vim.log.levels.INFO,
+            }, messages[#messages])
+        end)
+
+        it("resumes the commit a branch name pointed at, even after the branch moved", function()
+            require("sidecar").review("main")
+            review.reset()
+            repo.git(root, { "branch", "-f", "main", "feature" })
+
+            require("sidecar").review()
+
+            assert.equal(base:sub(1, 7), require("sidecar").status().base)
+        end)
+
+        it("reviews the uncommitted changes after the review ends", function()
+            repo.write(root, "b.lua", { "B" })
+            require("sidecar").review(base)
+            stub_select(function()
+                return "No"
+            end)
+            require("sidecar").done()
+            review.reset()
+
+            require("sidecar").review()
+
+            assert.same({ ["b.lua"] = "[ ] modified" }, get_items())
+            assert.is_nil(require("sidecar").status().base)
+        end)
+
+        it("reviews the given commit instead of the unfinished review", function()
+            repo.write(root, "b.lua", { "B" })
+            require("sidecar").review(base)
+            review.reset()
+
+            require("sidecar").review("HEAD")
+
+            local head = vim.trim(repo.git(root, { "rev-parse", "--short=7", "HEAD" }))
+            assert.equal(head, require("sidecar").status().base)
+            review.reset()
+            require("sidecar").review()
+            assert.equal(head, require("sidecar").status().base)
+        end)
+
+        it("forgets the unfinished review when nothing changed since its base", function()
+            require("sidecar").review(base)
+            review.reset()
+            repo.git(root, { "checkout", "-q", "main" })
+            local calls = stub_select(function()
+                return "No"
+            end)
+
+            require("sidecar").review()
+            require("sidecar").review()
+
+            assert.same({
+                message = string.format("Sidecar: There are no changes since %s to review.", base:sub(1, 7)),
+                level = vim.log.levels.INFO,
+            }, messages[#messages])
+            assert.equal(1, #calls)
+            assert.equal("No uncommitted changes. Pick a commit to review against?", calls[1].opts.prompt)
+        end)
+
+        it("reviews the uncommitted changes when the base is no longer a commit", function()
+            repo.write(root, "b.lua", { "B" })
+            write_session('{"base":"' .. string.rep("0", 40) .. '"}')
+
+            require("sidecar").review()
+
+            assert.same({
+                message = "Sidecar: The unfinished review compares with 0000000, which is no longer a commit. "
+                    .. "Reviewing the uncommitted changes instead.",
+                level = vim.log.levels.WARN,
+            }, messages[1])
+            assert.same({ ["b.lua"] = "[ ] modified" }, get_items())
+            assert.is_nil(require("sidecar").status().base)
+        end)
+
+        it("reports a saved session whose base is not a hash", function()
+            write_session('{"base":5}')
+
+            require("sidecar").review()
+
+            assert.same({
+                {
+                    message = string.format(
+                        'Sidecar review: Could not read "%s": "base" must be a commit hash, got 5.',
+                        vim.fs.joinpath(root, ".git", "sidecar", "session.json")
+                    ),
+                    level = vim.log.levels.ERROR,
+                },
+            }, messages)
+            assert.is_nil(require("sidecar").status())
+        end)
+    end)
+
     it("reports a revision that is not a commit", function()
         vim.cmd("Sidecar review nope")
 

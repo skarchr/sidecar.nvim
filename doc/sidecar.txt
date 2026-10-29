@@ -819,6 +819,15 @@ COMMANDS                                                    *sidecar-commands*
     When there is none, it asks with |vim.ui.select()| whether to pick a
     commit instead (|:Sidecar-review-pick|).
 
+    Without {rev}, an unfinished review against a base commit resumes
+    instead: one that was running when Neovim quit or crashed, and that
+    |:Sidecar-done| did not end. It compares with the same commit as before,
+    even when {rev} was a branch that has moved since, and keeps its
+    reviewed marks. Use |:Sidecar-done| to end it, so the next review
+    compares with HEAD again. When that commit no longer exists, e.g. after
+    a rebase, the review compares with HEAD and says so. When nothing
+    changed since it, the review says so and forgets it.
+
     With {rev}, any commit git understands (a hash, `main`, `origin/main`,
     `HEAD~3`, a tag), the review compares with that commit: every change
     since it, committed or not, and untracked files. Use it to review a
@@ -899,7 +908,8 @@ COMMANDS                                                    *sidecar-commands*
     End the review, hide every inline diff, and close the sidebar if it shows
     the checklist. Then ask with |vim.ui.select()| whether to write the
     review summary (|:Sidecar-comment-summary|). Turn the question off with
-    |sidecar-config-comment.summary_prompt|.
+    |sidecar-config-comment.summary_prompt|. An ended review no longer
+    resumes with |:Sidecar-review|.
 
                                                              *:Sidecar-toggle*
 :Sidecar toggle
@@ -1138,7 +1148,8 @@ sidecar.setup({data})                                    |sidecar.setup()|
 
 sidecar.review({rev})                                      *sidecar.review()*
     Same as |:Sidecar-review|. {rev} is optional: the commit to review
-    against. Defaults to HEAD.
+    against. Defaults to the base commit of the unfinished review, else
+    HEAD.
 
 sidecar.review_pick()                                 *sidecar.review_pick()*
     Same as |:Sidecar-review-pick|.
@@ -1377,6 +1388,9 @@ up in `git status` or in the checklist:
     `<git-dir>/sidecar/reviewed-{hash}.json`
                                       The same for a review against the base
                                       commit {hash}.
+    `<git-dir>/sidecar/session.json`    The base commit of the unfinished
+                                      review, which |:Sidecar-review|
+                                      resumes.
     `<git-dir>/sidecar/comments.json`   Every comment and the summary. Agents
                                       write it with the
                                       |sidecar-agent-skill|.
