@@ -412,7 +412,8 @@ search.provider ~
     must be installed. See |sidecar-search-snacks|.
 
     A function shows the search in any picker. It gets a
-    |sidecar-search-request|.
+    |sidecar-search-request|. See |sidecar-search-telescope| for a
+    telescope.nvim recipe.
 
                                                       *sidecar-search-sidebar*
 The sidebar search looks like the folke/snacks.nvim explorer: a box with a
@@ -555,6 +556,97 @@ An example with the built-in `vim.ui.select()`:
         },
     }
 <
+                                                    *sidecar-search-telescope*
+A recipe for nvim-telescope/telescope.nvim. Files mode uses telescope's
+fuzzy sorter over the changed paths. Grep mode is live: each prompt is
+matched with `request.find()`, so the text is plain, like the built-in
+providers. <CR> opens the file or line with its inline diff, and <C-g>
+switches between files and grep with the typed text. The preview shows
+the file without the inline diff, so a removed line previews the line it
+points at, and a deleted file previews its scratch buffer.
+>lua
+    local function telescope_search(request)
+        local actions = require("telescope.actions")
+        local action_state = require("telescope.actions.state")
+        local conf = require("telescope.config").values
+        local finders = require("telescope.finders")
+        local pickers = require("telescope.pickers")
+        local sorters = require("telescope.sorters")
+        local marks = { added = "+", removed = "-", unchanged = "=" }
+
+        local function make_entry(item)
+            local display = item.status:sub(1, 1):upper() .. " " .. item.path
+            if item.kind == "line" then
+                display = string.format("%s %s:%d: %s", marks[item.change],
+                    item.path, item.lnum, item.text)
+            end
+            return {
+                value = item,
+                display = display,
+                ordinal = item.kind == "line" and display or item.path,
+                path = item.filename or vim.api.nvim_buf_get_name(item.bufnr),
+                bufnr = item.bufnr,
+                lnum = item.lnum,
+            }
+        end
+
+        local finder, sorter
+        if request.mode == "files" then
+            finder = finders.new_table({
+                results = request.files(),
+                entry_maker = make_entry,
+            })
+            sorter = conf.generic_sorter({})
+        else
+            local lines = request.lines()
+            finder = finders.new_dynamic({
+                entry_maker = make_entry,
+                fn = function(prompt)
+                    if prompt == "" then
+                        return {}
+                    end
+                    return vim.tbl_filter(function(line)
+                        return request.find(line.text, prompt) ~= nil
+                    end, lines)
+                end,
+            })
+            sorter = sorters.highlighter_only({})
+        end
+
+        pickers.new({}, {
+            prompt_title = request.title,
+            results_title = request.mode == "files" and "Files" or "Grep",
+            default_text = request.query,
+            finder = finder,
+            sorter = sorter,
+            previewer = conf.grep_previewer({}),
+            attach_mappings = function(prompt_bufnr, map)
+                actions.select_default:replace(function()
+                    local entry = action_state.get_selected_entry()
+                    actions.close(prompt_bufnr)
+                    if entry then
+                        request.open(entry.value)
+                    end
+                end)
+                map({ "i", "n" }, "<C-g>", function()
+                    local files = request.mode == "files"
+                    request.query = action_state.get_current_line()
+                    request.mode = files and "grep" or "files"
+                    actions.close(prompt_bufnr)
+                    telescope_search(request)
+                end)
+                return true
+            end,
+        }):find()
+    end
+
+    vim.g.sidecar_configuration = {
+        search = { provider = telescope_search },
+    }
+<
+To also toggle the kinds of lines in grep mode, pass your own {include} to
+`request.lines()` and reopen the picker, as <C-g> does.
+
                                                   *sidecar-config-search.mode*
 search.mode ~
     The mode of |:Sidecar-search| without a mode: `"files"` or `"grep"`.

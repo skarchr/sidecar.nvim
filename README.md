@@ -274,7 +274,8 @@ With `checklist.provider = "snacks"` (or `search.provider = "snacks"`), search r
 with the same keys, and the preview shows the inline diff. See `:help sidecar-search-snacks`.
 
 To show the search in another picker, set `search.provider` to a function. It gets the changed files and lines, a
-plain-text matcher, and a function that opens a result with its inline diff. See `:help sidecar-search-request`.
+plain-text matcher, and a function that opens a result with its inline diff. See `:help sidecar-search-request`, and
+`:help sidecar-search-telescope` for a telescope.nvim recipe with live grep and the `<C-g>` mode switch.
 
 ### Reviewing a branch
 
