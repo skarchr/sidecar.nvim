@@ -112,8 +112,13 @@ function M.get_issues(data)
     else
         local search_provider = search.provider
 
-        if search_provider ~= nil and search_provider ~= "quickfix" and type(search_provider) ~= "function" then
-            add("search.provider", search_provider, 'nil, "quickfix", or a function')
+        if
+            search_provider ~= nil
+            and search_provider ~= "quickfix"
+            and search_provider ~= "snacks"
+            and type(search_provider) ~= "function"
+        then
+            add("search.provider", search_provider, 'nil, "quickfix", "snacks", or a function')
         end
 
         if search.mode ~= "files" and search.mode ~= "grep" then
@@ -143,6 +148,10 @@ function M.get_issues(data)
 
         if not vim.list_contains({ "smart", "ignore", "match" }, search.case) then
             add("search.case", search.case, '"smart", "ignore", or "match"')
+        end
+
+        if type(search.snacks) ~= "table" then
+            add("search.snacks", search.snacks, "a table of snacks picker options")
         end
     end
 
@@ -239,12 +248,16 @@ function M.check()
         end
     end
 
+    local has_snacks = not vim.tbl_isempty(vim.api.nvim_get_runtime_file("lua/snacks/picker/init.lua", false))
+
     if configuration.DATA.checklist.provider == "snacks" then
-        if not vim.tbl_isempty(vim.api.nvim_get_runtime_file("lua/snacks/picker/init.lua", false)) then
+        if has_snacks then
             vim.health.ok("folke/snacks.nvim is installed.")
         else
             vim.health.error('checklist.provider is "snacks" but folke/snacks.nvim is not installed.')
         end
+    elseif configuration.DATA.search.provider == "snacks" and not has_snacks then
+        vim.health.error('search.provider is "snacks" but folke/snacks.nvim is not installed.')
     end
 
     local issues = M.get_issues(configuration.DATA)

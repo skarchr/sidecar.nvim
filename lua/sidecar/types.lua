@@ -28,6 +28,7 @@
 ---@field mode sidecar.SearchMode
 ---@field include sidecar.SearchInclude
 ---@field case sidecar.SearchCase
+---@field snacks table
 
 ---@class sidecar.ResolvedConfigurationComment
 ---@field border string | string[]
@@ -191,6 +192,8 @@
 ---    Which lines grep mode searches. Missing keys keep their defaults.
 ---@field case sidecar.SearchCase?
 ---    How grep mode matches letter case.
+---@field snacks table?
+---    Extra `snacks.picker.Config` options merged into the search picker.
 
 ---@class sidecar.ConfigurationSearchInclude
 ---@field added boolean?
@@ -202,6 +205,7 @@
 
 ---@alias sidecar.SearchProvider
 ---| "quickfix" # A quickfix list of the matches, shown in folke/trouble.nvim when `checklist.provider` is "trouble".
+---| "snacks" # The folke/snacks.nvim picker, searching as you type.
 ---| fun(request: sidecar.SearchRequest) # Show the search in any picker.
 
 ---@alias sidecar.SearchMode
@@ -276,6 +280,8 @@
 ---    Names what is searched, e.g. `"Uncommitted changes"` or `"Changes since a1b2c3d"`.
 ---@field root string
 ---    The absolute repository root.
+---@field base string?
+---    The full hash of the commit the changes are compared with, or nil for HEAD.
 ---@field files fun(): sidecar.SearchFile[]
 ---    The changed files, in checklist order.
 ---@field lines fun(include: sidecar.SearchInclude?): sidecar.SearchLine[]

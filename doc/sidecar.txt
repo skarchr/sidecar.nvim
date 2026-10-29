@@ -126,6 +126,7 @@ Every option with its default:
             mode = "files",
             include = { added = true, removed = true, unchanged = true },
             case = "smart",
+            snacks = {},
         },
         comment = {
             border = "rounded",
@@ -376,18 +377,49 @@ diff.debounce_ms ~
 
                                               *sidecar-config-search.provider*
 search.provider ~
-    Where |:Sidecar-search| shows what it finds. Unset (the default), it
-    follows |sidecar-config-checklist.provider|. For now every checklist
-    provider searches with `"quickfix"`: the sidebar and the snacks picker
-    have no search of their own yet.
+    Where |:Sidecar-search| shows what it finds: `"quickfix"`, `"snacks"`, or
+    a function. Unset (the default), it follows
+    |sidecar-config-checklist.provider|: `"snacks"` searches in the snacks
+    picker, and the other providers search with `"quickfix"`. The sidebar has
+    no search of its own yet.
 
     `"quickfix"` fills a quickfix list with the matches and opens it, in
     folke/trouble.nvim when |sidecar-config-checklist.provider| is
     `"trouble"`. Each search replaces the list of the previous search, so the
     checklist stays one |:colder| away.
 
+    `"snacks"` searches as you type in the folke/snacks.nvim picker, which
+    must be installed. See |sidecar-search-snacks|.
+
     A function shows the search in any picker. It gets a
     |sidecar-search-request|.
+
+                                                       *sidecar-search-snacks*
+The snacks picker starts in the mode of |:Sidecar-search|. Its title names
+what is searched, e.g. `Uncommitted changes`.
+
+    files       The picker's own fuzzy filter over the changed paths, with the
+                reviewed mark and the status of each file, like the checklist
+                picker.
+    grep        Live: each line that has the typed text, as plain text, with
+                a `+`, `-`, or `=` mark. Snacks' search syntax does not apply,
+                and leading and trailing spaces are ignored. Nothing is listed
+                until you type.
+
+The preview shows the inline diff, so a removed line shows as a virtual line
+above the line it points at. <CR> closes the picker and opens the file or
+line with its inline diff. These keys work in the input and the list:
+
+    <C-g>       Switch between files and grep. The typed text moves to the
+                other mode. It replaces snacks' `toggle_live`.
+    <A-a>       Show or hide added lines in grep mode.
+    <A-r>       Show or hide removed lines in grep mode. It replaces snacks'
+                `toggle_regex`, since grep always matches plain text.
+    <A-u>       Show or hide unchanged lines in grep mode.
+
+The title has a badge for each kind of line grep mode shows: `+`, `-`, and
+`=`. The last kind shown cannot be hidden. Other snacks keys work as usual.
+Change the keys or anything else with |sidecar-config-search.snacks|.
 
                                                       *sidecar-search-request*
 A function provider gets one table, the same one the built-in providers get.
@@ -400,6 +432,8 @@ Its fields are part of the public API:
     title       What is searched: `"Uncommitted changes"`, or
                 `"Changes since a1b2c3d"` during a review against a commit.
     root        The absolute repository root.
+    base        The full hash of the commit the changes are compared with, or
+                `nil` for HEAD.
     files()     The changed files in checklist order. Each has `path`,
                 `old_path` (renamed files), `status`, `reviewed`, `lnum`
                 (the first change), and `filename` or, for a deleted file,
@@ -473,6 +507,38 @@ search.case ~
     How grep mode matches letter case. `"smart"` ignores case unless the
     text has a capital letter, `"ignore"` always ignores it, and `"match"`
     never does.
+
+                                                *sidecar-config-search.snacks*
+search.snacks ~
+    Extra snacks picker options, merged over sidecar's options when
+    |sidecar-config-search.provider| is `"snacks"` (or follows a `"snacks"`
+    checklist). For example, a picker at the side like the snacks explorer,
+    and another key for switching modes:
+>lua
+    vim.g.sidecar_configuration = {
+        search = {
+            snacks = {
+                layout = {
+                    preset = "sidebar",
+                    layout = { position = "right" },
+                },
+                win = {
+                    input = {
+                        keys = {
+                            ["<c-g>"] = false,
+                            ["<c-t>"] = {
+                                "sidecar_toggle_mode",
+                                mode = { "i", "n" },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
+<
+    The actions are `sidecar_toggle_mode`, `sidecar_toggle_added`,
+    `sidecar_toggle_removed`, and `sidecar_toggle_unchanged`.
 
                                                 *sidecar-config-comment.border*
 comment.border ~

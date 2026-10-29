@@ -110,15 +110,23 @@ describe("health", function()
         )
     end)
 
-    it("accepts the quickfix search provider and a function", function()
+    it("accepts the quickfix and snacks search providers and a function", function()
         assert.same({}, get_issues({ search = { provider = "quickfix" } }))
+        assert.same({}, get_issues({ search = { provider = "snacks", snacks = { layout = "ivy" } } }))
         assert.same({}, get_issues({ search = { provider = function() end } }))
     end)
 
     it("reports an unknown search provider", function()
         assert.same(
-            { 'search.provider: expected nil, "quickfix", or a function, got "telescope".' },
+            { 'search.provider: expected nil, "quickfix", "snacks", or a function, got "telescope".' },
             get_issues({ search = { provider = "telescope" } })
+        )
+    end)
+
+    it("reports search.snacks options that are not a table", function()
+        assert.same(
+            { 'search.snacks: expected a table of snacks picker options, got "ivy".' },
+            get_issues({ search = { snacks = "ivy" } })
         )
     end)
 

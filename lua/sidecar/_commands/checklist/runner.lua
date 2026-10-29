@@ -563,22 +563,24 @@ local function _format_snacks_item(item, picker)
     return chunks
 end
 
---- Preview a checklist item in the snacks picker, with its inline diff.
+--- Preview a changed file in the snacks picker, with its inline diff.
 ---
 --- Snacks previews a file that is not loaded in its own scratch buffer, which has no diff.
 --- Draw the diff there. A loaded buffer is shown as it is, with whatever diff it has.
 ---
 ---@param ctx table The snacks preview context. `ctx.buf` is the buffer the preview shows.
+---@param root string The repository root.
+---@param base string? The hash of the commit to compare with, or nil for HEAD.
+---@param path string The file path relative to `root`.
 ---@return boolean? # False when snacks could not preview the file.
-local function _preview_snacks_item(ctx)
+function M.preview_snacks_file(ctx, root, base, path)
     local result = require("snacks").picker.preview.file(ctx)
-    local path = vim.tbl_get(ctx.item, "item", "user_data", "sidecar", "path")
 
-    if result == false or not path or not _ROOT or ctx.buf == ctx.item.buf then
+    if result == false or ctx.buf == ctx.item.buf then
         return result
     end
 
-    local absolute = vim.fs.joinpath(_ROOT, path)
+    local absolute = vim.fs.joinpath(root, path)
     local stat = vim.uv.fs_stat(absolute)
 
     -- Reading a symlink to e.g. /dev/zero would never finish.
@@ -593,11 +595,11 @@ local function _preview_snacks_item(ctx)
         return result
     end
 
-    local threshold, message = git.rename_threshold(_ROOT, configuration.DATA.checklist.rename_threshold)
+    local threshold, message = git.rename_threshold(root, configuration.DATA.checklist.rename_threshold)
     local old_lines
 
     if threshold then
-        old_lines, message = git.show_old_version(_ROOT, _BASE or "HEAD", path, threshold)
+        old_lines, message = git.show_old_version(root, base or "HEAD", path, threshold)
     end
 
     if message then
@@ -611,6 +613,20 @@ local function _preview_snacks_item(ctx)
     diff.render(ctx.buf, diff.compute_hunks(old_lines, new_lines), old_lines)
 
     return result
+end
+
+--- Preview a checklist item in the snacks picker, with its inline diff.
+---
+---@param ctx table The snacks preview context. The snacks `qf` finder keeps the raw quickfix item as `ctx.item.item`.
+---@return boolean? # False when snacks could not preview the file.
+local function _preview_snacks_item(ctx)
+    local path = vim.tbl_get(ctx.item, "item", "user_data", "sidecar", "path")
+
+    if not path or not _ROOT then
+        return require("snacks").picker.preview.file(ctx)
+    end
+
+    return M.preview_snacks_file(ctx, _ROOT, _BASE, path)
 end
 
 --- Actions added to the snacks picker that shows the checklist.

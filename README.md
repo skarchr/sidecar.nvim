@@ -81,7 +81,7 @@ each option.
         debounce_ms = 150,
     },
     search = {
-        -- Where :Sidecar search shows matches: "quickfix", or a function that gets a request
+        -- Where :Sidecar search shows matches: "quickfix", "snacks", or a function that gets a request
         -- (see `:help sidecar-search-request`). Unset, it follows `checklist.provider`.
         provider = nil,
         -- The mode of `:Sidecar search` without one: "files" or "grep".
@@ -90,6 +90,8 @@ each option.
         include = { added = true, removed = true, unchanged = true },
         -- "smart" ignores case unless the text has a capital letter, or "ignore", or "match".
         case = "smart",
+        -- Extra `snacks.picker.Config` options for the search picker.
+        snacks = {},
     },
     comment = {
         -- The border of the comment editor and comment boxes.
@@ -244,6 +246,10 @@ removed, or left unchanged, and the lines of deleted files. A grep of the workin
 matches open in the quickfix list, each starting with `+`, `-`, or `=`, and a removed line points at the line that the
 inline diff draws it next to. `:Sidecar search files` finds changed files by path. Both search the running review, or
 the uncommitted changes without one.
+
+With `checklist.provider = "snacks"` (or `search.provider = "snacks"`), search runs in the snacks picker as you type.
+`<C-g>` switches between files and grep and keeps the typed text, `<A-a>`, `<A-r>`, and `<A-u>` show or hide added,
+removed, and unchanged lines, and the preview shows the inline diff. See `:help sidecar-search-snacks`.
 
 To show the search in another picker, set `search.provider` to a function. It gets the changed files and lines, a
 plain-text matcher, and a function that opens a result with its inline diff. See `:help sidecar-search-request`.

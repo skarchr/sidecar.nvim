@@ -36,6 +36,7 @@ M.DEFAULTS = {
         mode = "files",
         include = { added = true, removed = true, unchanged = true },
         case = "smart",
+        snacks = {},
     },
     comment = {
         border = "rounded",

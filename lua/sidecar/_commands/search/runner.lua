@@ -247,6 +247,7 @@ function M.request(mode, query)
         include = vim.deepcopy(settings.include),
         title = base and ("Changes since " .. base:sub(1, 7)) or "Uncommitted changes",
         root = root,
+        base = base,
         files = function()
             return vim.tbl_map(function(entry)
                 local deleted = entry.status == "deleted"
@@ -279,6 +280,20 @@ function M.request(mode, query)
     }
 end
 
+--- Get the provider to use: `search.provider`, or else the one that matches `checklist.provider`.
+---
+---@return sidecar.SearchProvider # The provider.
+local function _get_provider()
+    local provider = configuration.DATA.search.provider
+
+    if provider ~= nil then
+        return provider
+    end
+
+    -- The sidebar has no search of its own yet, so it searches in the quickfix list like Trouble does.
+    return configuration.DATA.checklist.provider == "snacks" and "snacks" or "quickfix"
+end
+
 --- Search the changes with the configured provider.
 ---
 ---@param mode sidecar.SearchMode? The mode to start in. Defaults to `search.mode`.
@@ -290,9 +305,7 @@ function M.search(mode, query)
         return
     end
 
-    -- Unset follows `checklist.provider`. The sidebar and the snacks picker have no search of their own
-    -- yet, so every checklist provider searches in the quickfix list for now.
-    local provider = configuration.DATA.search.provider or "quickfix"
+    local provider = _get_provider()
 
     if type(provider) == "function" then
         -- The provider is the user's code: report its failure with the stack trace.
@@ -305,13 +318,13 @@ function M.search(mode, query)
         return
     end
 
-    if provider ~= "quickfix" then
+    if provider == "snacks" then
+        require("sidecar._commands.search.snacks_picker").open(request)
+    elseif provider == "quickfix" then
+        require("sidecar._commands.search.quickfix").open(request)
+    else
         _error(string.format('Unknown search.provider "%s".', provider))
-
-        return
     end
-
-    require("sidecar._commands.search.quickfix").open(request)
 end
 
 return M
