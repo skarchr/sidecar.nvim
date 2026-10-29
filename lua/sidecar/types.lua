@@ -29,6 +29,7 @@
 ---@field include sidecar.SearchInclude
 ---@field case sidecar.SearchCase
 ---@field snacks table
+---@field sidebar { keys: table<string, string | string[] | false> }
 
 ---@class sidecar.ResolvedConfigurationComment
 ---@field border string | string[]
@@ -112,8 +113,10 @@
 ---    Switch the comment list between file order and severity order.
 ---@field refresh (string | string[] | false)?
 ---    Reload the list.
+---@field search (string | string[] | false)?
+---    Search the changes in the sidebar, or go back to the search input.
 ---@field close (string | string[] | false)?
----    Close the sidebar.
+---    Close the sidebar, or leave the search.
 
 ---@class sidecar.ListOptions
 ---    How each provider shows a list.
@@ -156,6 +159,15 @@
 ---    Reload the data of the view. It must redraw the sidebar with `sidebar.update()`.
 ---@field find (fun(bufnr: integer): string?)?
 ---    Get the listed path of a buffer, so the sidebar can move its cursor there.
+---@field header integer?
+---    Blank lines drawn at the top instead of the title and summary, for a window the view puts over
+---    them. Scrolling keeps the cursor below them.
+---@field search (fun())?
+---    Run by the search key instead of starting a search, e.g. to go back to the search input.
+---@field close (fun())?
+---    Run by the close key instead of closing the sidebar, e.g. to leave the search.
+---@field leave (fun())?
+---    Run when the sidebar closes or shows another view.
 
 ---@class sidecar.TreeRow
 ---    A visible node of the sidebar tree.
@@ -194,6 +206,32 @@
 ---    How grep mode matches letter case.
 ---@field snacks table?
 ---    Extra `snacks.picker.Config` options merged into the search picker.
+---@field sidebar sidecar.ConfigurationSearchSidebar?
+---    Settings for the search in the sidebar.
+
+---@class sidecar.ConfigurationSearchSidebar
+---@field keys sidecar.ConfigurationSearchSidebarKeys?
+---    The keys of the search input, in insert and normal mode: a key, a list of keys, or `false`.
+
+---@class sidecar.ConfigurationSearchSidebarKeys
+---@field open (string | string[] | false)?
+---    Open the file or line under the sidebar cursor.
+---@field next (string | string[] | false)?
+---    Move the sidebar cursor down.
+---@field prev (string | string[] | false)?
+---    Move the sidebar cursor up.
+---@field toggle_mode (string | string[] | false)?
+---    Switch between files and grep, keeping the typed text.
+---@field toggle_added (string | string[] | false)?
+---    Show or hide added lines in grep mode.
+---@field toggle_removed (string | string[] | false)?
+---    Show or hide removed lines in grep mode.
+---@field toggle_unchanged (string | string[] | false)?
+---    Show or hide unchanged lines in grep mode.
+---@field focus_list (string | string[] | false)?
+---    Move to the sidebar, leaving the input open.
+---@field close (string | string[] | false)?
+---    Leave the search and show the sidebar as it was.
 
 ---@class sidecar.ConfigurationSearchInclude
 ---@field added boolean?
@@ -204,6 +242,7 @@
 ---    Search the unchanged lines of changed files.
 
 ---@alias sidecar.SearchProvider
+---| "sidebar" # The sidebar, searching as you type in an input over its top.
 ---| "quickfix" # A quickfix list of the matches, shown in folke/trouble.nvim when `checklist.provider` is "trouble".
 ---| "snacks" # The folke/snacks.nvim picker, searching as you type.
 ---| fun(request: sidecar.SearchRequest) # Show the search in any picker.

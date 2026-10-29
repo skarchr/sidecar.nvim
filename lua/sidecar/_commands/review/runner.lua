@@ -294,7 +294,8 @@ function M.done()
     _unwatch_index()
     diff.disable_all()
 
-    if sidebar.is_showing("checklist") then
+    -- A search in the sidebar searches the changes of the review, so it ends with it.
+    if sidebar.is_showing("checklist") or sidebar.is_showing("search") then
         sidebar.close()
     end
 

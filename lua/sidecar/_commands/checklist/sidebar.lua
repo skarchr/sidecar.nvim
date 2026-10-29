@@ -9,7 +9,7 @@ local M = {}
 --- The status letter of each file status, like `git status --short`. Untracked files get one `?`
 --- instead of `??`, so every status is one character wide and the icons line up.
 ---@type table<sidecar.FileStatus, string>
-local _STATUS = {
+M.STATUS_LETTERS = {
     modified = "M",
     added = "A",
     deleted = "D",
@@ -28,7 +28,7 @@ local _STAGE_HIGHLIGHTS = {
 --- The highlight group of the status letters for each file status in a review against a base commit,
 --- where the index does not matter. Like lazygit colors the files of a commit.
 ---@type table<sidecar.FileStatus, string>
-local _STATUS_HIGHLIGHTS = {
+M.STATUS_HIGHLIGHTS = {
     modified = "SidecarSidebarModified",
     added = "SidecarSidebarAdded",
     deleted = "SidecarSidebarDeleted",
@@ -134,8 +134,9 @@ M.VIEW = {
         end
 
         -- Against a base commit the index does not matter, so the letters are colored by status instead.
-        local status_highlight = checklist.base() and _STATUS_HIGHLIGHTS[entry.status] or _STAGE_HIGHLIGHTS[entry.stage]
-        vim.list_extend(chunks, { { _STATUS[entry.status] or " ", status_highlight }, { " " } })
+        local status_highlight = checklist.base() and M.STATUS_HIGHLIGHTS[entry.status]
+            or _STAGE_HIGHLIGHTS[entry.stage]
+        vim.list_extend(chunks, { { M.STATUS_LETTERS[entry.status] or " ", status_highlight }, { " " } })
 
         local icon = sidebar.icon(name, false)
 

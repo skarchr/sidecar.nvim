@@ -25,6 +25,8 @@ local _WINDOW_OPTIONS = {
     list = false,
     number = false,
     relativenumber = false,
+    -- Each window uses the global value, unless a view keeps lines at the top (see `_render`).
+    scrolloff = -1,
     signcolumn = "no",
     spell = false,
     statuscolumn = "",
@@ -190,7 +192,15 @@ local function _render()
     local collapsed = _get_collapsed(view.name)
     local highlights = {}
     local lines = {}
-    table.insert(lines, _append(M.PADDING, title, #lines, highlights))
+
+    -- A view with a header puts a window over the top lines, so they stay blank.
+    if view.header then
+        for _ = 1, view.header do
+            table.insert(lines, "")
+        end
+    else
+        table.insert(lines, _append(M.PADDING, title, #lines, highlights))
+    end
 
     ---@type integer? The line of the repository folder.
     local root_line = nil
@@ -198,7 +208,9 @@ local function _render()
     -- The repository folder is the root of the tree, like the working directory in the snacks explorer.
     -- The summary, or a blank line, keeps the title apart from the tree.
     if root then
-        table.insert(lines, summary and _append(M.PADDING, summary, #lines, highlights) or "")
+        if not view.header then
+            table.insert(lines, summary and _append(M.PADDING, summary, #lines, highlights) or "")
+        end
 
         local name = vim.fs.basename(root)
         local icon = M.icon(name, true)
@@ -317,36 +329,63 @@ local function _render()
     end
 
     for window, cursor in pairs(cursors) do
+        -- Scrolling keeps the cursor line below the header, out from under the window over it.
+        local scrolloff = view.header and math.max(view.header, vim.go.scrolloff) or -1
+        vim.api.nvim_set_option_value("scrolloff", scrolloff, { win = window, scope = "local" })
+
         local line = cursor.key and _find_line(cursor.key) or math.min(cursor.line, #lines)
         vim.api.nvim_win_set_cursor(window, { math.max(line, _FIRST_LINE or 1), 0 })
     end
 end
 
---- Move the cursor of the current window down `count` lines, wrapping between the first and the last line.
+--- Move the cursor of a sidebar window down `count` lines, wrapping between the first and the last line.
 ---
 --- The title and summary lines are skipped: the cursor stays between the root line and the last line.
 ---
+---@param window integer The sidebar window.
 ---@param count integer The number of lines to move. Negative moves up.
-local function _move_cursor(count)
-    if not _FIRST_LINE then
+local function _move_cursor(window, count)
+    if not _FIRST_LINE or not _BUFNR then
         return
     end
 
-    local last = vim.api.nvim_buf_line_count(0)
+    local last = vim.api.nvim_buf_line_count(_BUFNR)
     local size = last - _FIRST_LINE + 1
-    local line = vim.api.nvim_win_get_cursor(0)[1]
-    vim.api.nvim_win_set_cursor(0, { _FIRST_LINE + (line - _FIRST_LINE + count) % size, 0 })
+    local line = vim.api.nvim_win_get_cursor(window)[1]
+    vim.api.nvim_win_set_cursor(window, { _FIRST_LINE + (line - _FIRST_LINE + count) % size, 0 })
 end
 
---- Get the entry on the cursor line, when the current window is the sidebar.
+--- Get the entry on the cursor line of a window that shows the sidebar.
 ---
+---@param window integer? The window. Defaults to the current window.
 ---@return sidecar._SidebarLine? # The entry, or nil on the title or root line or outside the sidebar.
-local function _get_cursor_entry()
-    if vim.api.nvim_get_current_buf() ~= _BUFNR then
+local function _get_cursor_entry(window)
+    window = window or vim.api.nvim_get_current_win()
+
+    if vim.api.nvim_win_get_buf(window) ~= _BUFNR then
         return nil
     end
 
-    return _LINES[vim.api.nvim_win_get_cursor(0)[1]]
+    return _LINES[vim.api.nvim_win_get_cursor(window)[1]]
+end
+
+--- Open the file or child line of an entry, or fold or unfold its directory.
+---
+---@param entry sidecar._SidebarLine? The entry. Nothing happens without one.
+local function _open_entry(entry)
+    if not entry or not _VIEW then
+        return
+    end
+
+    if entry.kind == "directory" then
+        local collapsed = _get_collapsed(_VIEW.name)
+        collapsed[entry.path] = not collapsed[entry.path] or nil
+        _render()
+
+        return
+    end
+
+    _VIEW.open(entry.target)
 end
 
 --- Check whether a window can show a file opened from the sidebar.
@@ -416,33 +455,19 @@ local _ACTIONS = {
     down = {
         desc = "Move down, or to the first line from the last one.",
         callback = function()
-            _move_cursor(vim.v.count1)
+            _move_cursor(0, vim.v.count1)
         end,
     },
     up = {
         desc = "Move up, or to the last line from the first one.",
         callback = function()
-            _move_cursor(-vim.v.count1)
+            _move_cursor(0, -vim.v.count1)
         end,
     },
     open = {
         desc = "Open the file under the cursor, or fold the directory.",
         callback = function()
-            local entry = _get_cursor_entry()
-
-            if not entry or not _VIEW then
-                return
-            end
-
-            if entry.kind == "directory" then
-                local collapsed = _get_collapsed(_VIEW.name)
-                collapsed[entry.path] = not collapsed[entry.path] or nil
-                _render()
-
-                return
-            end
-
-            _VIEW.open(entry.target)
+            _open_entry(_get_cursor_entry())
         end,
     },
     collapse = {
@@ -504,10 +529,24 @@ local _ACTIONS = {
             M.refresh()
         end,
     },
-    close = {
-        desc = "Close the sidebar.",
+    search = {
+        desc = "Search the changes, or go back to the search input.",
         callback = function()
-            M.close()
+            if _VIEW and _VIEW.search then
+                _VIEW.search()
+            else
+                require("sidecar").search()
+            end
+        end,
+    },
+    close = {
+        desc = "Close the sidebar, or leave the search.",
+        callback = function()
+            if _VIEW and _VIEW.close then
+                _VIEW.close()
+            else
+                M.close()
+            end
         end,
     },
 }
@@ -642,6 +681,11 @@ end
 ---@param view sidecar.SidebarView The view to show.
 function M.show(view)
     local switched = not _VIEW or _VIEW.name ~= view.name
+
+    if switched and _VIEW and _VIEW.leave then
+        _VIEW.leave()
+    end
+
     _VIEW = view
 
     local bufnr = _get_buffer()
@@ -676,6 +720,10 @@ function M.close()
 
     if not window then
         return
+    end
+
+    if _VIEW and _VIEW.leave then
+        _VIEW.leave()
     end
 
     local others = vim.tbl_filter(function(other)
@@ -730,6 +778,58 @@ function M.get_cursor_item(name)
     end
 
     return entry.target
+end
+
+--- Get the sidebar window of the current tabpage.
+---
+---@return integer? # The window, or nil when the sidebar is not shown.
+function M.window()
+    return _find_window()
+end
+
+--- Get the view the sidebar shows in the current tabpage.
+---
+---@return sidecar.SidebarView? # The view, or nil when the sidebar is not shown.
+function M.view()
+    return _find_window() and _VIEW or nil
+end
+
+--- Move the cursor of the sidebar window, e.g. from a window over it. Like the `down` and `up` keys.
+---
+---@param count integer The number of lines to move. Negative moves up.
+function M.move_cursor(count)
+    local window = _find_window()
+
+    if window then
+        _move_cursor(window, count)
+    end
+end
+
+--- Put the cursor of the sidebar window on the first line of a kind, e.g. the first file.
+---
+---@param kind "directory" | "file" | "child" The kind of line.
+function M.move_cursor_to_first(kind)
+    local window = _find_window()
+    local first = nil
+
+    for line, entry in pairs(_LINES) do
+        if entry.kind == kind then
+            first = math.min(first or line, line)
+        end
+    end
+
+    if window and first then
+        vim.api.nvim_win_set_cursor(window, { first, 0 })
+    end
+end
+
+--- Open what the cursor of the sidebar window is on, e.g. from a window over it. Like the `open` key.
+function M.open_cursor()
+    local window = _find_window()
+
+    if window then
+        _open_entry(_get_cursor_entry(window))
+    end
 end
 
 --- Forget the view and the folded directories. Used by unit tests.

@@ -70,7 +70,8 @@ each option.
                 delete = "d", -- Delete the comment under the cursor.
                 sort = "s", -- Comments in file order or by severity.
                 refresh = "R",
-                close = "q",
+                search = "/", -- Search the changes, or go back to the search input.
+                close = "q", -- Close the sidebar, or leave the search.
             },
         },
         -- Extra `snacks.picker.Config` options, used when `provider` is "snacks".
@@ -81,8 +82,8 @@ each option.
         debounce_ms = 150,
     },
     search = {
-        -- Where :Sidecar search shows matches: "quickfix", "snacks", or a function that gets a request
-        -- (see `:help sidecar-search-request`). Unset, it follows `checklist.provider`.
+        -- Where :Sidecar search shows matches: "sidebar", "quickfix", "snacks", or a function that gets a
+        -- request (see `:help sidecar-search-request`). Unset, it follows `checklist.provider`.
         provider = nil,
         -- The mode of `:Sidecar search` without one: "files" or "grep".
         mode = "files",
@@ -92,6 +93,20 @@ each option.
         case = "smart",
         -- Extra `snacks.picker.Config` options for the search picker.
         snacks = {},
+        sidebar = {
+            -- The keys of the search input, in insert and normal mode. A key, a list of keys, or `false`.
+            keys = {
+                open = "<CR>",
+                next = { "<C-n>", "<Down>" },
+                prev = { "<C-p>", "<Up>" },
+                toggle_mode = "<C-g>", -- Switch between files and grep.
+                toggle_added = "<A-a>",
+                toggle_removed = "<A-r>",
+                toggle_unchanged = "<A-u>",
+                focus_list = "<Esc>", -- Move to the sidebar.
+                close = "<C-c>", -- Leave the search.
+            },
+        },
     },
     comment = {
         -- The border of the comment editor and comment boxes.
@@ -242,14 +257,21 @@ with `q`. See `:help sidecar-sidebar` for every key and for bufferline.nvim offs
 ### Search
 
 `:Sidecar search grep <h1>` finds `<h1>` in every line of the changed files, as plain text: lines that were added,
-removed, or left unchanged, and the lines of deleted files. A grep of the working tree cannot find removed code. The
-matches open in the quickfix list, each starting with `+`, `-`, or `=`, and a removed line points at the line that the
-inline diff draws it next to. `:Sidecar search files` finds changed files by path. Both search the running review, or
-the uncommitted changes without one.
+removed, or left unchanged, and the lines of deleted files. A grep of the working tree cannot find removed code. A
+removed line points at the line that the inline diff draws it next to. `:Sidecar search files` finds changed files by
+path. Both search the running review, or the uncommitted changes without one.
 
-With `checklist.provider = "snacks"` (or `search.provider = "snacks"`), search runs in the snacks picker as you type.
-`<C-g>` switches between files and grep and keeps the typed text, `<A-a>`, `<A-r>`, and `<A-u>` show or hide added,
-removed, and unchanged lines, and the preview shows the inline diff. See `:help sidecar-search-snacks`.
+By default, search runs in the sidebar as you type, in an input box over its top like the snacks explorer. Press `/` in
+the sidebar to start. The matching lines show under their files, each starting with `+`, `-`, or `=`. `<C-g>` switches
+between files and grep and keeps the typed text, `<A-a>`, `<A-r>`, and `<A-u>` show or hide added, removed, and
+unchanged lines, `<CR>` opens the match under the sidebar cursor, `<Esc>` moves to the sidebar, and `q` there (or
+`<C-c>` in the input) goes back to the checklist. See `:help sidecar-search-sidebar`.
+
+With `checklist.provider = "quickfix"` or `"trouble"`, the matches open in the quickfix list, each starting with `+`,
+`-`, or `=`.
+
+With `checklist.provider = "snacks"` (or `search.provider = "snacks"`), search runs in the snacks picker as you type,
+with the same keys, and the preview shows the inline diff. See `:help sidecar-search-snacks`.
 
 To show the search in another picker, set `search.provider` to a function. It gets the changed files and lines, a
 plain-text matcher, and a function that opens a result with its inline diff. See `:help sidecar-search-request`.

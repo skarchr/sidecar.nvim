@@ -5,7 +5,19 @@ local M = {}
 local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
 local _SUMMARY_PROMPTS = { done = true, export = true, never = true }
 local _SEARCH_CHANGES = { "added", "removed", "unchanged" }
-local _SIDEBAR_KEYS = { "down", "up", "open", "collapse", "toggle_reviewed", "delete", "sort", "refresh", "close" }
+local _SIDEBAR_KEYS =
+    { "down", "up", "open", "collapse", "toggle_reviewed", "delete", "sort", "refresh", "search", "close" }
+local _SEARCH_KEYS = {
+    "open",
+    "next",
+    "prev",
+    "toggle_mode",
+    "toggle_added",
+    "toggle_removed",
+    "toggle_unchanged",
+    "focus_list",
+    "close",
+}
 
 --- Check that `value` is a whole number of at least `minimum`.
 ---
@@ -47,6 +59,27 @@ function M.get_issues(data)
         table.insert(issues, string.format("%s: expected %s, got %s.", name, expected, vim.inspect(value)))
     end
 
+    --- Check a table of keys: known action names, each with a key setting.
+    ---
+    ---@param name string The option, e.g. `"checklist.sidebar.keys"`.
+    ---@param keys any The value of the option.
+    ---@param actions string[] The action names it accepts.
+    local function check_keys(name, keys, actions)
+        if type(keys) ~= "table" then
+            add(name, keys, "a table of keys")
+
+            return
+        end
+
+        for action, lhs in pairs(keys) do
+            if not vim.list_contains(actions, action) then
+                add(name, action, "one of " .. table.concat(actions, ", "))
+            elseif not _is_key_setting(lhs) then
+                add(name .. "." .. action, lhs, "a key, a list of keys, or false")
+            end
+        end
+    end
+
     local provider = data.checklist.provider
 
     if not _PROVIDERS[provider] then
@@ -84,17 +117,7 @@ function M.get_issues(data)
             add("checklist.sidebar.pending_mark", sidebar.pending_mark, '"dash", "hunks", or "progress"')
         end
 
-        if type(sidebar.keys) ~= "table" then
-            add("checklist.sidebar.keys", sidebar.keys, "a table of keys")
-        else
-            for name, lhs in pairs(sidebar.keys) do
-                if not vim.list_contains(_SIDEBAR_KEYS, name) then
-                    add("checklist.sidebar.keys", name, "one of " .. table.concat(_SIDEBAR_KEYS, ", "))
-                elseif not _is_key_setting(lhs) then
-                    add("checklist.sidebar.keys." .. name, lhs, "a key, a list of keys, or false")
-                end
-            end
-        end
+        check_keys("checklist.sidebar.keys", sidebar.keys, _SIDEBAR_KEYS)
     end
 
     if type(data.checklist.snacks) ~= "table" then
@@ -114,11 +137,12 @@ function M.get_issues(data)
 
         if
             search_provider ~= nil
+            and search_provider ~= "sidebar"
             and search_provider ~= "quickfix"
             and search_provider ~= "snacks"
             and type(search_provider) ~= "function"
         then
-            add("search.provider", search_provider, 'nil, "quickfix", "snacks", or a function')
+            add("search.provider", search_provider, 'nil, "sidebar", "quickfix", "snacks", or a function')
         end
 
         if search.mode ~= "files" and search.mode ~= "grep" then
@@ -152,6 +176,12 @@ function M.get_issues(data)
 
         if type(search.snacks) ~= "table" then
             add("search.snacks", search.snacks, "a table of snacks picker options")
+        end
+
+        if type(search.sidebar) ~= "table" then
+            add("search.sidebar", search.sidebar, "a table")
+        else
+            check_keys("search.sidebar.keys", search.sidebar.keys, _SEARCH_KEYS)
         end
     end
 

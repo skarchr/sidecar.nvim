@@ -113,6 +113,7 @@ Every option with its default:
                     delete = "d",
                     sort = "s",
                     refresh = "R",
+                    search = "/",
                     close = "q",
                 },
             },
@@ -127,6 +128,19 @@ Every option with its default:
             include = { added = true, removed = true, unchanged = true },
             case = "smart",
             snacks = {},
+            sidebar = {
+                keys = {
+                    open = "<CR>",
+                    next = { "<C-n>", "<Down>" },
+                    prev = { "<C-p>", "<Up>" },
+                    toggle_mode = "<C-g>",
+                    toggle_added = "<A-a>",
+                    toggle_removed = "<A-r>",
+                    toggle_unchanged = "<A-u>",
+                    focus_list = "<Esc>",
+                    close = "<C-c>",
+                },
+            },
         },
         comment = {
             border = "rounded",
@@ -257,7 +271,11 @@ checklist.sidebar ~
                                  order and severity order. Does nothing in
                                  the checklist.
               `refresh`          Reload the list.
-              `close`            Close the sidebar.
+              `search`           Search the changes, like |:Sidecar-search|
+                                 without a mode. In a search, go back to
+                                 its input (see |sidecar-search-sidebar|).
+              `close`            Close the sidebar. In a search, leave it
+                                 and show what the sidebar showed before.
 >lua
     require("sidecar").setup({
         checklist = {
@@ -377,11 +395,13 @@ diff.debounce_ms ~
 
                                               *sidecar-config-search.provider*
 search.provider ~
-    Where |:Sidecar-search| shows what it finds: `"quickfix"`, `"snacks"`, or
-    a function. Unset (the default), it follows
-    |sidecar-config-checklist.provider|: `"snacks"` searches in the snacks
-    picker, and the other providers search with `"quickfix"`. The sidebar has
-    no search of its own yet.
+    Where |:Sidecar-search| shows what it finds: `"sidebar"`, `"quickfix"`,
+    `"snacks"`, or a function. Unset (the default), it follows
+    |sidecar-config-checklist.provider|: `"sidebar"` searches in the sidebar,
+    `"snacks"` in the snacks picker, and `"trouble"` with `"quickfix"`.
+
+    `"sidebar"` searches as you type in an input box over the top of the
+    sidebar. See |sidecar-search-sidebar|.
 
     `"quickfix"` fills a quickfix list with the matches and opens it, in
     folke/trouble.nvim when |sidecar-config-checklist.provider| is
@@ -393,6 +413,57 @@ search.provider ~
 
     A function shows the search in any picker. It gets a
     |sidecar-search-request|.
+
+                                                      *sidecar-search-sidebar*
+The sidebar search looks like the folke/snacks.nvim explorer: a box with a
+rounded border over the top of the sidebar, titled with the mode, with a `>`
+prompt and a count of what matches and what is searched, e.g. `3/7`. It
+opens the sidebar when it is closed. Below the box the sidebar lists what
+matches as a tree, and its cursor starts on the first match:
+>
+    ╭──────── Grep  +   -   =  ────────╮
+    │> <h1>                        3/7 │
+    ╰──────────────────────────────────╯
+     webapp
+     ├╴D gone.html                    —
+     │ └╴- 1 <h1>Legacy</h1>
+     └╴M page.html                    —
+       ├╴- 2 <h1>Welcome</h1>
+       └╴+ 2 <h1>{{ title }}</h1>
+<
+    files       The changed files whose path matches the typed text fuzzily,
+                with the matched letters of the name highlighted.
+    grep        The files with lines that have the typed text, as plain text,
+                each line under its file as `<mark> <line> <text>`, the mark
+                `+`, `-`, or `=`. Nothing is listed until you type. The
+                indent of the lines is left out.
+
+The title has a badge for each kind of line grep mode shows: `+`, `-`, and
+`=`. The last kind shown cannot be hidden. Each file shows its status and
+its reviewed mark, like the checklist. The status is colored by the kind of
+change, as in a review against a base commit.
+
+These keys work in the input box, in insert and normal mode (see
+|sidecar-config-search.sidebar| to change them):
+
+    <CR>        Open the file or line under the sidebar cursor in the
+                previous window, with its inline diff. The search stays.
+    <C-n> <Down>
+                Move the sidebar cursor down.
+    <C-p> <Up>  Move the sidebar cursor up.
+    <C-g>       Switch between files and grep. The typed text stays.
+    <A-a>       Show or hide added lines in grep mode.
+    <A-r>       Show or hide removed lines in grep mode.
+    <A-u>       Show or hide unchanged lines in grep mode.
+    <Esc>       Move to the sidebar. The input box stays.
+    <C-c>       Leave the search.
+
+In the sidebar, the keys of |sidecar-config-checklist.sidebar| work as
+usual. `/` (the `search` key) goes back to the input box, and `q` (the
+`close` key) leaves the search. In the checklist or the comment list, `/`
+starts a search. Leaving a search shows what the sidebar showed before, or
+closes it when it was closed. The search reloads when you write a file, and
+it ends with the review.
 
                                                        *sidecar-search-snacks*
 The snacks picker starts in the mode of |:Sidecar-search|. Its title names
@@ -539,6 +610,34 @@ search.snacks ~
 <
     The actions are `sidecar_toggle_mode`, `sidecar_toggle_added`,
     `sidecar_toggle_removed`, and `sidecar_toggle_unchanged`.
+
+                                               *sidecar-config-search.sidebar*
+search.sidebar ~
+    Settings for the search in the sidebar (see |sidecar-search-sidebar|):
+
+    `keys`      The keys of the input box. Each action takes a key, a list
+              of keys, or `false` to remove it. The keys work in insert
+              and normal mode, so use keys that do not type text.
+              `open`              Open the file or line under the sidebar
+                                  cursor.
+              `next`              Move the sidebar cursor down.
+              `prev`              Move the sidebar cursor up.
+              `toggle_mode`       Switch between files and grep.
+              `toggle_added`      Show or hide added lines in grep mode.
+              `toggle_removed`    Show or hide removed lines in grep mode.
+              `toggle_unchanged`  Show or hide unchanged lines in grep
+                                  mode.
+              `focus_list`        Move to the sidebar.
+              `close`             Leave the search.
+>lua
+    require("sidecar").setup({
+        search = {
+            sidebar = {
+                keys = { next = { "<C-j>", "<Down>" }, prev = "<C-k>" },
+            },
+        },
+    })
+<
 
                                                 *sidecar-config-comment.border*
 comment.border ~
@@ -1116,6 +1215,20 @@ SidecarSidebarAdded     The status of an added or untracked file in the
                         `Added`.
 SidecarSidebarDeleted   The status of a deleted file in the sidebar in a
                         review against a base commit. Links to `Removed`.
+SidecarSearchBorder     The border of the search input box in the sidebar.
+                        Links to |hl-FloatBorder|.
+SidecarSearchTitle      The title of the search input box. Links to
+                        |hl-FloatTitle|.
+SidecarSearchToggle     The `+`, `-`, and `=` badges in the title of the
+                        search input box. Links to
+                        `DiagnosticVirtualTextInfo`, like the toggles of the
+                        folke/snacks.nvim picker.
+SidecarSearchPrompt     The `>` prompt of the search input box. Links to
+                        `Special`.
+SidecarSearchCounter    The count in the search input box, e.g. `3/7`. Links
+                        to |hl-NonText|.
+SidecarSearchMatch      The matched text in the sidebar search. Links to
+                        `Special`.
 SidecarCommitLocal      The mark and hash of a commit that is not pushed in
                         |:Sidecar-review-pick|. Links to `Removed`.
 SidecarCommitPushed     The mark and hash of a pushed commit that is not in

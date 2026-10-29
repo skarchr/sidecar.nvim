@@ -110,7 +110,8 @@ describe("health", function()
         )
     end)
 
-    it("accepts the quickfix and snacks search providers and a function", function()
+    it("accepts the sidebar, quickfix, and snacks search providers and a function", function()
+        assert.same({}, get_issues({ search = { provider = "sidebar" } }))
         assert.same({}, get_issues({ search = { provider = "quickfix" } }))
         assert.same({}, get_issues({ search = { provider = "snacks", snacks = { layout = "ivy" } } }))
         assert.same({}, get_issues({ search = { provider = function() end } }))
@@ -118,7 +119,7 @@ describe("health", function()
 
     it("reports an unknown search provider", function()
         assert.same(
-            { 'search.provider: expected nil, "quickfix", "snacks", or a function, got "telescope".' },
+            { 'search.provider: expected nil, "sidebar", "quickfix", "snacks", or a function, got "telescope".' },
             get_issues({ search = { provider = "telescope" } })
         )
     end)
@@ -127,6 +128,33 @@ describe("health", function()
         assert.same(
             { 'search.snacks: expected a table of snacks picker options, got "ivy".' },
             get_issues({ search = { snacks = "ivy" } })
+        )
+    end)
+
+    it("replaces a default list of search input keys and keeps the others", function()
+        local keys =
+            configuration.resolve_data({ search = { sidebar = { keys = { next = { "<C-j>" } } } } }).search.sidebar.keys
+
+        assert.same({ "<C-j>" }, keys.next)
+        assert.same({ "<C-p>", "<Up>" }, keys.prev)
+    end)
+
+    it("accepts search input keys that are turned off", function()
+        assert.same(
+            {},
+            get_issues({ search = { sidebar = { keys = { close = false, next = { "<C-j>", "<Tab>" } } } } })
+        )
+    end)
+
+    it("reports search.sidebar that is not a table, and unknown or bad search input keys", function()
+        assert.same({ 'search.sidebar: expected a table, got "left".' }, get_issues({ search = { sidebar = "left" } }))
+        assert.same({
+            "search.sidebar.keys: expected one of open, next, prev, toggle_mode, toggle_added, toggle_removed, "
+                .. 'toggle_unchanged, focus_list, close, got "toggle_regex".',
+        }, get_issues({ search = { sidebar = { keys = { toggle_regex = "<A-x>" } } } }))
+        assert.same(
+            { "search.sidebar.keys.open: expected a key, a list of keys, or false, got true." },
+            get_issues({ search = { sidebar = { keys = { open = true } } } })
         )
     end)
 
@@ -220,7 +248,7 @@ describe("health", function()
     it("reports unknown sidebar keys and keys that are not strings", function()
         assert.same({
             "checklist.sidebar.keys: expected one of down, up, open, collapse, toggle_reviewed, delete, sort, refresh, "
-                .. 'close, got "fold".',
+                .. 'search, close, got "fold".',
         }, get_issues({ checklist = { sidebar = { keys = { fold = "z" } } } }))
         assert.same(
             { "checklist.sidebar.keys.open: expected a key, a list of keys, or false, got true." },

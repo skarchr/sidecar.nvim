@@ -22,6 +22,7 @@ M.DEFAULTS = {
                 delete = "d",
                 sort = "s",
                 refresh = "R",
+                search = "/",
                 close = "q",
             },
         },
@@ -37,6 +38,19 @@ M.DEFAULTS = {
         include = { added = true, removed = true, unchanged = true },
         case = "smart",
         snacks = {},
+        sidebar = {
+            keys = {
+                open = "<CR>",
+                next = { "<C-n>", "<Down>" },
+                prev = { "<C-p>", "<Up>" },
+                toggle_mode = "<C-g>",
+                toggle_added = "<A-a>",
+                toggle_removed = "<A-r>",
+                toggle_unchanged = "<A-u>",
+                focus_list = "<Esc>",
+                close = "<C-c>",
+            },
+        },
     },
     comment = {
         border = "rounded",
@@ -87,11 +101,14 @@ function M.resolve_data(data)
     local resolved = vim.tbl_deep_extend("force", M.DEFAULTS, data or {})
 
     -- A list of keys replaces the default list. Neovim 0.10 would merge the two lists by index.
-    local keys = vim.tbl_get(data or {}, "checklist", "sidebar", "keys")
+    for _, section in ipairs({ "checklist", "search" }) do
+        local keys = vim.tbl_get(data or {}, section, "sidebar", "keys")
+        local resolved_keys = vim.tbl_get(resolved, section, "sidebar", "keys")
 
-    if type(keys) == "table" and type(resolved.checklist.sidebar.keys) == "table" then
-        for name, lhs in pairs(keys) do
-            resolved.checklist.sidebar.keys[name] = lhs
+        if type(keys) == "table" and type(resolved_keys) == "table" then
+            for name, lhs in pairs(keys) do
+                resolved_keys[name] = lhs
+            end
         end
     end
 

@@ -290,8 +290,18 @@ local function _get_provider()
         return provider
     end
 
-    -- The sidebar has no search of its own yet, so it searches in the quickfix list like Trouble does.
-    return configuration.DATA.checklist.provider == "snacks" and "snacks" or "quickfix"
+    local checklist_provider = configuration.DATA.checklist.provider
+
+    if checklist_provider == "sidebar" then
+        return "sidebar"
+    end
+
+    if checklist_provider == "snacks" then
+        return "snacks"
+    end
+
+    -- Trouble shows the quickfix list.
+    return "quickfix"
 end
 
 --- Search the changes with the configured provider.
@@ -318,7 +328,9 @@ function M.search(mode, query)
         return
     end
 
-    if provider == "snacks" then
+    if provider == "sidebar" then
+        require("sidecar._commands.search.sidebar").open(request)
+    elseif provider == "snacks" then
         require("sidecar._commands.search.snacks_picker").open(request)
     elseif provider == "quickfix" then
         require("sidecar._commands.search.quickfix").open(request)

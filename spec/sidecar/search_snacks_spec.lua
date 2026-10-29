@@ -149,8 +149,8 @@ describe("snacks search", function()
         assert.equal("sidecar_search", open("grep").source)
     end)
 
-    it("searches in the quickfix list when the checklist is in the sidebar", function()
-        configure({ checklist = { provider = "sidebar" } })
+    it("searches in the quickfix list when the checklist is there", function()
+        configure({ checklist = { provider = "quickfix" } })
 
         vim.cmd("Sidecar search grep Welcome")
 
