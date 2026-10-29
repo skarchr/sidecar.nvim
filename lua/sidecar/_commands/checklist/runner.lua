@@ -62,17 +62,20 @@ end
 --- Get the name of the scratch buffer that shows the old version of a deleted file.
 ---
 ---@param path string The file path relative to the repository root.
+---@param base string? The hash of the commit the file is read from, or nil for HEAD.
 ---@return string # The buffer name, e.g. `sidecar://HEAD/lua/a.lua`.
-local function _get_deleted_name(path)
-    return string.format("sidecar://%s/%s", M.base_label(), path)
+local function _get_deleted_name(path, base)
+    return string.format("sidecar://%s/%s", base and base:sub(1, 7) or "HEAD", path)
 end
 
---- Get the scratch buffer that shows the old version of a deleted file.
+--- Get the scratch buffer that shows the old version of a deleted file, creating it if needed.
 ---
----@param entry sidecar.ChecklistEntry The deleted file.
+---@param root string The repository root.
+---@param base string? The hash of the commit to read the file from, or nil for HEAD.
+---@param path string The file path relative to `root`.
 ---@return integer # The buffer.
-local function _get_deleted_buffer(entry)
-    local name = _get_deleted_name(entry.path)
+function M.deleted_buffer(root, base, path)
+    local name = _get_deleted_name(path, base)
     local existing = buffer.find(name)
 
     if existing then
@@ -82,7 +85,7 @@ local function _get_deleted_buffer(entry)
     local bufnr = vim.api.nvim_create_buf(true, true)
     vim.api.nvim_buf_set_name(bufnr, name)
 
-    local lines, message = git.show_file(assert(_ROOT), _BASE or "HEAD", entry.path)
+    local lines, message = git.show_file(root, base or "HEAD", path)
 
     if message then
         _error(message)
@@ -91,7 +94,7 @@ local function _get_deleted_buffer(entry)
     vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines or {})
     vim.bo[bufnr].modifiable = false
     vim.bo[bufnr].readonly = true
-    vim.bo[bufnr].filetype = vim.filetype.match({ filename = entry.path }) or ""
+    vim.bo[bufnr].filetype = vim.filetype.match({ filename = path }) or ""
 
     require("sidecar._core.highlight").define()
 
@@ -124,7 +127,7 @@ local function _to_items(entries)
         }
 
         if entry.status == "deleted" then
-            item.bufnr = _get_deleted_buffer(entry)
+            item.bufnr = M.deleted_buffer(assert(_ROOT), _BASE, entry.path)
         else
             item.filename = entry.absolute
         end
@@ -324,7 +327,7 @@ function M.find(bufnr)
     local path = _get_real_path(bufnr)
 
     for index, entry in ipairs(_ENTRIES) do
-        if entry.absolute == path or name == _get_deleted_name(entry.path) then
+        if entry.absolute == path or name == _get_deleted_name(entry.path, _BASE) then
             return index
         end
     end

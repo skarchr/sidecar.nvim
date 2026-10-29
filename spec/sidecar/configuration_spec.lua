@@ -110,6 +110,50 @@ describe("health", function()
         )
     end)
 
+    it("accepts the quickfix search provider and a function", function()
+        assert.same({}, get_issues({ search = { provider = "quickfix" } }))
+        assert.same({}, get_issues({ search = { provider = function() end } }))
+    end)
+
+    it("reports an unknown search provider", function()
+        assert.same(
+            { 'search.provider: expected nil, "quickfix", or a function, got "telescope".' },
+            get_issues({ search = { provider = "telescope" } })
+        )
+    end)
+
+    it("reports an unknown search mode and case", function()
+        assert.same({
+            'search.mode: expected "files" or "grep", got "lines".',
+            'search.case: expected "smart", "ignore", or "match", got "upper".',
+        }, get_issues({ search = { mode = "lines", case = "upper" } }))
+    end)
+
+    it("keeps the default search.include keys that are not set", function()
+        assert.same(
+            { added = true, removed = false, unchanged = true },
+            configuration.resolve_data({ search = { include = { removed = false } } }).search.include
+        )
+    end)
+
+    it("reports search.include keys that are unknown or not booleans", function()
+        assert.same(
+            { 'search.include: expected one of added, removed, unchanged, got "context".' },
+            get_issues({ search = { include = { context = true } } })
+        )
+        assert.same(
+            { 'search.include.added: expected a boolean, got "yes".' },
+            get_issues({ search = { include = { added = "yes" } } })
+        )
+    end)
+
+    it("reports search.include without any kind of line", function()
+        assert.same(
+            { "search.include: expected at least one of added, removed, and unchanged to be true." },
+            get_issues({ search = { include = { added = false, removed = false, unchanged = false } } })
+        )
+    end)
+
     it("reports stage_reviewed that is not a boolean", function()
         assert.same(
             { 'checklist.stage_reviewed: expected a boolean, got "yes".' },

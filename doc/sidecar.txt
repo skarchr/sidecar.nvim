@@ -25,6 +25,9 @@ sidecar helps you review what an agent changed in a git repository:
 - An inline diff that shows every change of a file at once: deleted lines as
   virtual lines, added and changed lines highlighted. It stays visible while
   you move around.
+- A search of the changes: the changed files by path, or every line of them
+  as plain text, including the lines that were removed (see
+  |:Sidecar-search|).
 - Review comments attached to lines of code. They are drawn below the code,
   never written into it, and exported as one block of text you can paste
   into the agent.
@@ -66,6 +69,9 @@ A suggested set of mappings (sidecar never creates mappings for you):
     vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
     vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
     vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
+    vim.keymap.set("n", "<leader>rf", "<Plug>(SidecarSearchFiles)")
+    vim.keymap.set("n", "<leader>r/", "<Plug>(SidecarSearchGrep)")
+    vim.keymap.set({ "n", "x" }, "<leader>r*", "<Plug>(SidecarSearchWord)")
 <
 To see in your statusline that a review is running, see |sidecar-statusline|.
 
@@ -114,6 +120,12 @@ Every option with its default:
         },
         diff = {
             debounce_ms = 150,
+        },
+        search = {
+            provider = nil,
+            mode = "files",
+            include = { added = true, removed = true, unchanged = true },
+            case = "smart",
         },
         comment = {
             border = "rounded",
@@ -362,6 +374,106 @@ diff.debounce_ms ~
     Milliseconds to wait after you stop typing before the inline diff is
     redrawn.
 
+                                              *sidecar-config-search.provider*
+search.provider ~
+    Where |:Sidecar-search| shows what it finds. Unset (the default), it
+    follows |sidecar-config-checklist.provider|. For now every checklist
+    provider searches with `"quickfix"`: the sidebar and the snacks picker
+    have no search of their own yet.
+
+    `"quickfix"` fills a quickfix list with the matches and opens it, in
+    folke/trouble.nvim when |sidecar-config-checklist.provider| is
+    `"trouble"`. Each search replaces the list of the previous search, so the
+    checklist stays one |:colder| away.
+
+    A function shows the search in any picker. It gets a
+    |sidecar-search-request|.
+
+                                                      *sidecar-search-request*
+A function provider gets one table, the same one the built-in providers get.
+Its fields are part of the public API:
+
+    mode        `"files"` or `"grep"`: the mode to start in.
+    query       The text to start with, or `nil`. Ask for it when it is `nil`.
+    include     `{ added, removed, unchanged }` booleans: the lines grep mode
+                starts with (|sidecar-config-search.include|). A copy.
+    title       What is searched: `"Uncommitted changes"`, or
+                `"Changes since a1b2c3d"` during a review against a commit.
+    root        The absolute repository root.
+    files()     The changed files in checklist order. Each has `path`,
+                `old_path` (renamed files), `status`, `reviewed`, `lnum`
+                (the first change), and `filename` or, for a deleted file,
+                `bufnr`.
+    lines({include})
+                The lines of the changed files, each file's lines in the order
+                the inline diff shows them. {include} defaults to
+                |sidecar-config-search.include|. Each line has `path`,
+                `status`, `change` (`"added"`, `"removed"`, or
+                `"unchanged"`), `text`, `lnum`, `old_lnum` (removed lines),
+                and `filename` or `bufnr` like a file.
+    find({text}, {query})
+                Where {query} starts in {text}, or `nil`. Plain text with
+                |sidecar-config-search.case|, like the built-in providers.
+    open({item})
+                Open a file or line in a normal window with its inline diff.
+
+A removed line only exists in the old version. Its `lnum` is the line that the
+inline diff draws it next to, and `open()` centers that line so the removed
+text shows. The lines of a deleted file are real lines of its scratch buffer
+(`sidecar://HEAD/{path}`), so pickers can preview `bufnr` at `lnum`.
+
+An example with the built-in `vim.ui.select()`:
+>lua
+    vim.g.sidecar_configuration = {
+        search = {
+            provider = function(request)
+                local marks = { added = "+", removed = "-", unchanged = "=" }
+                local query = request.query or ""
+                local items = request.mode == "files" and request.files()
+                    or vim.tbl_filter(function(line)
+                        return request.find(line.text, query) ~= nil
+                    end, request.lines())
+
+                vim.ui.select(items, {
+                    prompt = request.title,
+                    format_item = function(item)
+                        local mark = marks[item.change] or item.status
+                        return string.format("%s %s:%d %s", mark, item.path,
+                            item.lnum, item.text or "")
+                    end,
+                }, function(item)
+                    if item then
+                        request.open(item)
+                    end
+                end)
+            end,
+        },
+    }
+<
+                                                  *sidecar-config-search.mode*
+search.mode ~
+    The mode of |:Sidecar-search| without a mode: `"files"` or `"grep"`.
+
+                                               *sidecar-config-search.include*
+search.include ~
+    Which lines grep mode searches: `added`, `removed` (including every line
+    of a deleted file), and `unchanged` (the other lines of the changed
+    files). Missing keys keep their defaults, and at least one must be
+    `true`:
+>lua
+    vim.g.sidecar_configuration = {
+        search = { include = { unchanged = false } },
+    }
+<
+    Changed files larger than 1 MB, and binary files, are listed by files
+    mode, but grep mode only searches their removed lines.
+
+                                                  *sidecar-config-search.case*
+search.case ~
+    How grep mode matches letter case. `"smart"` ignores case unless the
+    text has a capital letter, `"ignore"` always ignores it, and `"match"`
+    never does.
+
                                                 *sidecar-config-comment.border*
 comment.border ~
     The border of the comment editor and of the boxes that show comments.
@@ -567,6 +679,34 @@ COMMANDS                                                    *sidecar-commands*
     Set it in gitsigns' `on_attach` if another `]h` mapping there would
     replace it for the buffer.
 
+                                                             *:Sidecar-search*
+:Sidecar search [files|grep] [{text}]
+    Search the changes under review, or the uncommitted changes when no
+    review is running. Without a mode, use |sidecar-config-search.mode|.
+
+    `files` matches the paths of the changed files, deleted files included,
+    with a fuzzy match. `grep` finds {text} in the lines of the changed
+    files: added, removed, and unchanged ones
+    (|sidecar-config-search.include|). A grep of the working tree cannot
+    find removed code; this one can.
+
+    {text} is plain text, taken exactly as typed: no character is special, so
+    `:Sidecar search grep <h1>` finds `<h1>`, and `a.b(` finds `a.b(`.
+    Letter case follows |sidecar-config-search.case|. Without {text}, you
+    are asked for it.
+
+    The results are shown by |sidecar-config-search.provider|. In the
+    quickfix list, each line starts with `+` (added), `-` (removed), or `=`
+    (unchanged):
+>
+    page.html|2 col 1| - <h1>Welcome</h1>
+    page.html|2 col 2| + <h1>{{ title }}</h1>
+<
+    A removed line points at the line the inline diff draws it next to. A
+    quickfix jump does not turn the inline diff on: during a review it is
+    on already, and outside one, use |:Sidecar-diff| to see the removed
+    text. The lines of a deleted file open in its scratch buffer.
+
                                                             *:Sidecar-comment*
 :[range]Sidecar comment
     Write a comment in a small editor under the code. Save it with `:w` or
@@ -689,6 +829,17 @@ sidecar defines these mappings but never binds them to keys. See
 <Plug>(SidecarPrevHunk)                              *<Plug>(SidecarPrevHunk)*
     Normal mode. Same as |:Sidecar-hunk| `prev`.
 
+<Plug>(SidecarSearchFiles)                        *<Plug>(SidecarSearchFiles)*
+    Normal mode. Same as |:Sidecar-search| `files`.
+
+<Plug>(SidecarSearchGrep)                          *<Plug>(SidecarSearchGrep)*
+    Normal mode. Same as |:Sidecar-search| `grep`.
+
+<Plug>(SidecarSearchWord)                          *<Plug>(SidecarSearchWord)*
+    Normal mode: grep the changes for the word under the cursor.
+    Visual mode: grep the changes for the selected text, which must be on one
+    line.
+
 <Plug>(SidecarComment)                                *<Plug>(SidecarComment)*
     Normal mode: same as |:Sidecar-comment| on the cursor line.
     Visual mode: comment on the selected lines, pointing at the column where
@@ -769,6 +920,10 @@ sidecar.next_hunk()                                     *sidecar.next_hunk()*
 
 sidecar.prev_hunk()                                     *sidecar.prev_hunk()*
     Same as |:Sidecar-hunk| `prev`.
+
+sidecar.search({mode}, {query})                            *sidecar.search()*
+    Same as |:Sidecar-search|. {mode} is optional: `"files"` or `"grep"`.
+    {query} is optional: the text to search for.
 
 sidecar.comment({range}, {severity})                      *sidecar.comment()*
     Same as |:Sidecar-comment|. {range} is optional:

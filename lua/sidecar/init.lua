@@ -128,6 +128,18 @@ function M.prev_hunk()
     require("sidecar._commands.diff.runner").jump(vim.api.nvim_get_current_buf(), "prev")
 end
 
+--- Search the changes under review: the paths of the changed files, or the text of their lines.
+---
+--- Grep mode searches added, removed, and unchanged lines, and the lines of deleted files. Without a running
+--- review it searches the uncommitted changes.
+---
+---@param mode sidecar.SearchMode? `"files"` or `"grep"`. Defaults to `search.mode`.
+---@param query string? The text to search for, as plain text. Without it, the provider asks for it.
+function M.search(mode, query)
+    _initialize()
+    require("sidecar._commands.search.runner").search(mode, query)
+end
+
 --- Write a comment about the code under the cursor, or edit the comment already there.
 ---
 ---@param range sidecar.CommentRange? The code to comment on. Defaults to the cursor position.

@@ -96,6 +96,65 @@ describe("git.parse_changes", function()
     end)
 end)
 
+describe("git.parse_changed_lines", function()
+    it("numbers removed lines by the line the inline diff draws them next to", function()
+        local output = table.concat({
+            "diff --git a/a.lua b/a.lua",
+            "index d00491f..0cfbf08 100644",
+            "--- a/a.lua",
+            "+++ b/a.lua",
+            "@@ -2 +2,2 @@ local a",
+            "-old",
+            "+new",
+            "+more",
+            "@@ -6,2 +6,0 @@",
+            "--- a comment",
+            "-x",
+            "@@ -1 +0,0 @@",
+            "-top",
+            "@@ -9,0 +8 @@",
+            "+++ not a header",
+            "\\ No newline at end of file",
+            "",
+        }, "\n")
+
+        assert.same({
+            { path = "a.lua", side = "removed", text = "old", lnum = 2, old_lnum = 2, below = false },
+            { path = "a.lua", side = "added", text = "new", lnum = 2 },
+            { path = "a.lua", side = "added", text = "more", lnum = 3 },
+            { path = "a.lua", side = "removed", text = "-- a comment", lnum = 6, old_lnum = 6, below = true },
+            { path = "a.lua", side = "removed", text = "x", lnum = 6, old_lnum = 7, below = true },
+            { path = "a.lua", side = "removed", text = "top", lnum = 1, old_lnum = 1, below = false },
+            { path = "a.lua", side = "added", text = "++ not a header", lnum = 8 },
+        }, git.parse_changed_lines(output))
+    end)
+
+    it("keeps the old line numbers of a deleted file and reads quoted paths", function()
+        local output = table.concat({
+            'diff --git "a/\\303\\244 b.lua" "b/\\303\\244 b.lua"',
+            "deleted file mode 100644",
+            '--- "a/\\303\\244 b.lua"',
+            "+++ /dev/null",
+            "@@ -1,2 +0,0 @@",
+            "-one",
+            "-two",
+            "diff --git a/image.png b/image.png",
+            "index 1111111..2222222 100644",
+            "Binary files a/image.png and b/image.png differ",
+            "",
+        }, "\n")
+
+        assert.same({
+            { path = "ä b.lua", side = "removed", text = "one", lnum = 1, old_lnum = 1, below = false },
+            { path = "ä b.lua", side = "removed", text = "two", lnum = 2, old_lnum = 2, below = false },
+        }, git.parse_changed_lines(output))
+    end)
+
+    it("returns nothing when nothing changed", function()
+        assert.same({}, git.parse_changed_lines(""))
+    end)
+end)
+
 describe("git.parse_name_status", function()
     it("reads added, deleted, and modified files, none of them staged", function()
         local output = table.concat({ "M", "a b.lua", "A", "new.lua", "D", "gone.lua", "T", "link", "" }, "\0")

@@ -139,6 +139,35 @@ local _SUBCOMMANDS = {
     toggle = _without_arguments("toggle", function()
         require("sidecar").toggle_reviewed()
     end),
+    search = {
+        run = function(arguments, options)
+            local mode = arguments[1]
+
+            if mode ~= nil and mode ~= "files" and mode ~= "grep" then
+                vim.notify(
+                    string.format('Sidecar search: Unknown mode "%s". Expected "files" or "grep".', mode),
+                    vim.log.levels.ERROR
+                )
+
+                return
+            end
+
+            -- The text after the mode, exactly as typed: joining the arguments would squash repeated spaces.
+            -- `:Sidecar` has no `-bar`, so `|` and `"` are part of the text too.
+            local query = mode and options.args:match("^%s*%S+%s+%S+%s(.+)$") or nil
+            require("sidecar").search(mode, query)
+        end,
+        complete = function(prefix)
+            -- Only the mode is completed: the text after it is free.
+            if prefix:find("%s") then
+                return {}
+            end
+
+            return vim.tbl_filter(function(word)
+                return vim.startswith(word, prefix)
+            end, { "files", "grep" })
+        end,
+    },
     diff = _without_arguments("diff", function()
         require("sidecar").toggle_diff()
     end),
@@ -256,6 +285,40 @@ end, { desc = "Sidecar: Go to the next change of the inline diff." })
 vim.keymap.set("n", "<Plug>(SidecarPrevHunk)", function()
     require("sidecar").prev_hunk()
 end, { desc = "Sidecar: Go to the previous change of the inline diff." })
+
+vim.keymap.set("n", "<Plug>(SidecarSearchFiles)", function()
+    require("sidecar").search("files")
+end, { desc = "Sidecar: Search the paths of the changed files." })
+
+vim.keymap.set("n", "<Plug>(SidecarSearchGrep)", function()
+    require("sidecar").search("grep")
+end, { desc = "Sidecar: Search the lines of the changed files, removed lines included." })
+
+vim.keymap.set("n", "<Plug>(SidecarSearchWord)", function()
+    local word = vim.fn.expand("<cword>")
+
+    if word == "" then
+        vim.notify("Sidecar search: There is no word under the cursor.", vim.log.levels.ERROR)
+
+        return
+    end
+
+    require("sidecar").search("grep", word)
+end, { desc = "Sidecar: Search the changed files for the word under the cursor." })
+
+vim.keymap.set("x", "<Plug>(SidecarSearchWord)", function()
+    local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = vim.fn.mode() })
+    vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+
+    -- Each searched line is matched on its own, so text across lines can never match.
+    if #lines ~= 1 or lines[1] == "" then
+        vim.notify("Sidecar search: Select text on one line to search for.", vim.log.levels.ERROR)
+
+        return
+    end
+
+    require("sidecar").search("grep", lines[1])
+end, { desc = "Sidecar: Search the changed files for the selected text." })
 
 vim.keymap.set("n", "<Plug>(SidecarComment)", function()
     require("sidecar").comment()

@@ -30,6 +30,13 @@ M.DEFAULTS = {
     diff = {
         debounce_ms = 150,
     },
+    search = {
+        -- Unset: search where `checklist.provider` shows lists. Or a function that gets a `sidecar.SearchRequest`.
+        provider = nil,
+        mode = "files",
+        include = { added = true, removed = true, unchanged = true },
+        case = "smart",
+    },
     comment = {
         border = "rounded",
         width = 80,

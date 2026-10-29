@@ -457,6 +457,108 @@ function M.changes(root, base, threshold)
     return M.parse_changes(output), nil
 end
 
+--- Parse the output of `git diff-index --patch -U0 --src-prefix=a/ --dst-prefix=b/` into the added and
+--- removed lines of each file.
+---
+--- A removed line is drawn by the inline diff as a virtual line next to a line of the new version, so its
+--- `lnum` is that line. A deleted file only exists in its scratch buffer, so its lines keep their old numbers.
+---
+---@param output string The raw output.
+---@return sidecar.ChangedLine[] # The lines in the order git printed them. Binary files have none.
+function M.parse_changed_lines(output)
+    local lines = {}
+    local path = nil
+    local old_path = nil
+    local deleted = false
+    local in_header = false
+    local old_lnum = 0
+    local new_lnum = 0
+    local anchor = 1
+    local below = false
+
+    for _, line in ipairs(vim.split(output, "\n", { plain = true })) do
+        if vim.startswith(line, "diff --git ") then
+            path = nil
+            old_path = nil
+            deleted = false
+            in_header = true
+        elseif in_header and vim.startswith(line, "--- ") then
+            -- git adds a tab after paths that contain a space.
+            local name = _unquote((line:sub(5):gsub("\t$", "")))
+            old_path = vim.startswith(name, "a/") and name:sub(3) or nil
+        elseif in_header and vim.startswith(line, "+++ ") then
+            local name = _unquote((line:sub(5):gsub("\t$", "")))
+            deleted = name == "/dev/null"
+            path = deleted and old_path or (vim.startswith(name, "b/") and name:sub(3) or nil)
+        elseif vim.startswith(line, "@@ ") then
+            in_header = false
+            local old_start, new_start, new_count = line:match("^@@ %-(%d+),?%d* %+(%d+),?(%d*)")
+            old_lnum = tonumber(old_start) or 0
+            new_lnum = tonumber(new_start) or 0
+            -- The same rule as `diff.render`: removed lines are drawn above the first new line of the hunk.
+            -- A pure deletion (`+n,0`) is drawn below line n, or above line 1 when n is 0.
+            anchor = math.max(new_lnum, 1)
+            below = new_count == "0" and new_lnum > 0
+        elseif path and not in_header then
+            local sign = line:sub(1, 1)
+
+            if sign == "-" then
+                table.insert(lines, {
+                    path = path,
+                    side = "removed",
+                    text = line:sub(2),
+                    lnum = deleted and old_lnum or anchor,
+                    old_lnum = old_lnum,
+                    below = below,
+                })
+                old_lnum = old_lnum + 1
+            elseif sign == "+" then
+                table.insert(lines, { path = path, side = "added", text = line:sub(2), lnum = new_lnum })
+                new_lnum = new_lnum + 1
+            end
+        end
+    end
+
+    return lines
+end
+
+--- List the added and removed lines of every tracked file, cut the same way as the inline diff.
+---
+--- Untracked files are not included: all their lines are new.
+---
+---@param root string The repository root.
+---@param base string `"HEAD"`, or the hash of the commit to compare with.
+---@param threshold integer The least similarity in percent of a rename.
+---@return sidecar.ChangedLine[]? # The lines. Empty without commits when `base` is HEAD.
+---@return string? # The error message.
+function M.changed_lines(root, base, threshold)
+    if base == "HEAD" and not M.head_sha(root) then
+        return {}, nil
+    end
+
+    -- The same arguments as `changes`, so both see the same hunks.
+    local output, message = _output({
+        "diff-index",
+        "--patch",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        _find_renames(threshold),
+        "--histogram",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+        "--",
+    }, root)
+
+    if not output then
+        return nil, message
+    end
+
+    return M.parse_changed_lines(output), nil
+end
+
 --- Parse the output of `git diff --name-status -z --find-renames=<n>%`.
 ---
 ---@param output string The raw output.

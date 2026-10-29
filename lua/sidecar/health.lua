@@ -4,6 +4,7 @@ local M = {}
 
 local _PROVIDERS = { sidebar = true, quickfix = true, trouble = true, snacks = true }
 local _SUMMARY_PROMPTS = { done = true, export = true, never = true }
+local _SEARCH_CHANGES = { "added", "removed", "unchanged" }
 local _SIDEBAR_KEYS = { "down", "up", "open", "collapse", "toggle_reviewed", "delete", "sort", "refresh", "close" }
 
 --- Check that `value` is a whole number of at least `minimum`.
@@ -102,6 +103,47 @@ function M.get_issues(data)
 
     if not _is_integer_at_least(data.diff.debounce_ms, 0) then
         add("diff.debounce_ms", data.diff.debounce_ms, "an integer >= 0")
+    end
+
+    local search = data.search
+
+    if type(search) ~= "table" then
+        add("search", search, "a table")
+    else
+        local search_provider = search.provider
+
+        if search_provider ~= nil and search_provider ~= "quickfix" and type(search_provider) ~= "function" then
+            add("search.provider", search_provider, 'nil, "quickfix", or a function')
+        end
+
+        if search.mode ~= "files" and search.mode ~= "grep" then
+            add("search.mode", search.mode, '"files" or "grep"')
+        end
+
+        local include = search.include
+
+        if type(include) ~= "table" then
+            add("search.include", include, "a table with added, removed, and unchanged booleans")
+        else
+            for name, value in pairs(include) do
+                if not vim.list_contains(_SEARCH_CHANGES, name) then
+                    add("search.include", name, "one of " .. table.concat(_SEARCH_CHANGES, ", "))
+                elseif type(value) ~= "boolean" then
+                    add("search.include." .. name, value, "a boolean")
+                end
+            end
+
+            if include.added ~= true and include.removed ~= true and include.unchanged ~= true then
+                table.insert(
+                    issues,
+                    "search.include: expected at least one of added, removed, and unchanged to be true."
+                )
+            end
+        end
+
+        if not vim.list_contains({ "smart", "ignore", "match" }, search.case) then
+            add("search.case", search.case, '"smart", "ignore", or "match"')
+        end
     end
 
     local border = data.comment.border

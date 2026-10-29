@@ -7,6 +7,8 @@ Review an AI agent's changes without leaving Neovim.
   picker). Reviewed files stay checked until their content changes.
 - **Inline diff**: every hunk of a file at once. Deleted lines show as virtual lines above the new code and stay
   visible while you move.
+- **Search**: find changed files by path, or grep every line of them as plain text, including the lines that were
+  removed and the lines of deleted files.
 - **Comments**: notes attached to a file, a line range and a column, drawn in a box under the code with a `c` in the
   sign column. Rate them `major` (red border), `minor` (yellow), or `nit` (the default), and group them by severity in
   the sidebar. Export them all as one block to paste into the agent.
@@ -77,6 +79,17 @@ each option.
     diff = {
         -- Milliseconds to wait after you stop typing before the inline diff is redrawn.
         debounce_ms = 150,
+    },
+    search = {
+        -- Where :Sidecar search shows matches: "quickfix", or a function that gets a request
+        -- (see `:help sidecar-search-request`). Unset, it follows `checklist.provider`.
+        provider = nil,
+        -- The mode of `:Sidecar search` without one: "files" or "grep".
+        mode = "files",
+        -- The lines grep searches. At least one must be true.
+        include = { added = true, removed = true, unchanged = true },
+        -- "smart" ignores case unless the text has a capital letter, or "ignore", or "match".
+        case = "smart",
     },
     comment = {
         -- The border of the comment editor and comment boxes.
@@ -159,6 +172,9 @@ git config sidecar.renameThreshold 30
 | `:Sidecar diff`                      | `<Plug>(SidecarToggleDiff)`     | Show or hide the inline diff of the current buffer.            |
 | `:Sidecar hunk next`                 | `<Plug>(SidecarNextHunk)`       | Go to the next change of the inline diff, since the base.      |
 | `:Sidecar hunk prev`                 | `<Plug>(SidecarPrevHunk)`       | Go to the previous change of the inline diff.                  |
+| `:Sidecar search files [text]`       | `<Plug>(SidecarSearchFiles)`    | Find changed files by path, deleted files included.            |
+| `:Sidecar search grep [text]`        | `<Plug>(SidecarSearchGrep)`     | Find plain text in added, removed, and unchanged lines.        |
+|                                      | `<Plug>(SidecarSearchWord)`     | Grep the changes for the word under the cursor or selection.   |
 | `:[range]Sidecar comment`            | `<Plug>(SidecarComment)`        | Comment on the cursor line or selection, or edit a comment.    |
 | `:[range]Sidecar comment {severity}` |                                 | Rate a comment `major`, `minor`, or `nit`, or write a new one. |
 | `:Sidecar comment delete`            | `<Plug>(SidecarCommentDelete)`  | Delete the comment on the cursor line.                         |
@@ -210,6 +226,9 @@ vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
 vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
 vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
 vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
+vim.keymap.set("n", "<leader>rf", "<Plug>(SidecarSearchFiles)")
+vim.keymap.set("n", "<leader>r/", "<Plug>(SidecarSearchGrep)")
+vim.keymap.set({ "n", "x" }, "<leader>r*", "<Plug>(SidecarSearchWord)")
 ```
 
 ### Sidebar
@@ -217,6 +236,17 @@ vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 By default the checklist and the comments show in a sidebar on the right, with the changed files as a tree. Move with
 `j`/`k`, open a file or fold a folder with `l` or `<CR>`, fold with `h`, mark a file reviewed with `<Space>`, and close
 with `q`. See `:help sidecar-sidebar` for every key and for bufferline.nvim offsets.
+
+### Search
+
+`:Sidecar search grep <h1>` finds `<h1>` in every line of the changed files, as plain text: lines that were added,
+removed, or left unchanged, and the lines of deleted files. A grep of the working tree cannot find removed code. The
+matches open in the quickfix list, each starting with `+`, `-`, or `=`, and a removed line points at the line that the
+inline diff draws it next to. `:Sidecar search files` finds changed files by path. Both search the running review, or
+the uncommitted changes without one.
+
+To show the search in another picker, set `search.provider` to a function. It gets the changed files and lines, a
+plain-text matcher, and a function that opens a result with its inline diff. See `:help sidecar-search-request`.
 
 ### Reviewing a branch
 
@@ -287,7 +317,7 @@ lua/sidecar/init.lua            -- public API
 lua/sidecar/types.lua           -- LuaCATS type annotations
 lua/sidecar/health.lua          -- :checkhealth sidecar
 lua/sidecar/_core/              -- private helpers (configuration, git, storage, lists, sidebar, highlights)
-lua/sidecar/_commands/{name}/   -- checklist, diff, comment, export, review
+lua/sidecar/_commands/{name}/   -- checklist, diff, comment, export, review, search
 spec/                           -- busted unit tests (spec/helpers/repo.lua makes temp git repos)
 doc/sidecar.txt                 -- :help sidecar
 agents/skills/sidecar-comments/ -- agent skill that writes review comments

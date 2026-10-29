@@ -8,6 +8,8 @@
 ---    Settings for the changed-files checklist.
 ---@field diff sidecar.ConfigurationDiff?
 ---    Settings for the inline diff.
+---@field search sidecar.ConfigurationSearch?
+---    Settings for `:Sidecar search`.
 ---@field comment sidecar.ConfigurationComment?
 ---    Settings for review comments.
 ---@field export sidecar.ConfigurationExport?
@@ -17,8 +19,15 @@
 ---    The user settings merged over the defaults, so every field is set.
 ---@field checklist sidecar.ResolvedConfigurationChecklist
 ---@field diff { debounce_ms: integer }
+---@field search sidecar.ResolvedConfigurationSearch
 ---@field comment sidecar.ResolvedConfigurationComment
 ---@field export { header: { review: string, notes: string }, include_snippet: boolean, register: string }
+
+---@class sidecar.ResolvedConfigurationSearch
+---@field provider sidecar.SearchProvider?
+---@field mode sidecar.SearchMode
+---@field include sidecar.SearchInclude
+---@field case sidecar.SearchCase
 
 ---@class sidecar.ResolvedConfigurationComment
 ---@field border string | string[]
@@ -172,6 +181,125 @@
 ---@class sidecar.ConfigurationDiff
 ---@field debounce_ms integer?
 ---    Milliseconds to wait after a text change before redrawing the inline diff.
+
+---@class sidecar.ConfigurationSearch
+---@field provider sidecar.SearchProvider?
+---    Where search results are shown. Unset, they are shown where `checklist.provider` shows lists.
+---@field mode sidecar.SearchMode?
+---    The mode `:Sidecar search` uses without a mode.
+---@field include sidecar.ConfigurationSearchInclude?
+---    Which lines grep mode searches. Missing keys keep their defaults.
+---@field case sidecar.SearchCase?
+---    How grep mode matches letter case.
+
+---@class sidecar.ConfigurationSearchInclude
+---@field added boolean?
+---    Search added lines.
+---@field removed boolean?
+---    Search removed lines, including the lines of deleted files.
+---@field unchanged boolean?
+---    Search the unchanged lines of changed files.
+
+---@alias sidecar.SearchProvider
+---| "quickfix" # A quickfix list of the matches, shown in folke/trouble.nvim when `checklist.provider` is "trouble".
+---| fun(request: sidecar.SearchRequest) # Show the search in any picker.
+
+---@alias sidecar.SearchMode
+---| "files" # Match the paths of the changed files, deleted files included.
+---| "grep" # Match the text of the lines of the changed files.
+
+---@alias sidecar.SearchCase
+---| "smart" # Ignore case unless the query has a capital letter.
+---| "ignore" # Always ignore case.
+---| "match" # Always match case.
+
+---@alias sidecar.SearchChange
+---| "added" # Only in the new version.
+---| "removed" # Only in the old version, including every line of a deleted file.
+---| "unchanged" # In both versions, in a file that changed.
+
+---@class sidecar.SearchInclude
+---    Which lines grep mode searches.
+---@field added boolean
+---@field removed boolean
+---@field unchanged boolean
+
+---@class sidecar.SearchFile
+---    A changed file, as search lists it.
+---@field kind "file"
+---@field path string
+---    The path relative to the repository root.
+---@field old_path string?
+---    The previous path of a renamed file.
+---@field status sidecar.FileStatus
+---@field reviewed boolean
+---    True when the file is marked reviewed.
+---@field lnum integer
+---    The first changed line, where opening the file puts the cursor.
+---@field filename string?
+---    The absolute path. Nil for a deleted file, which only exists in `bufnr`.
+---@field bufnr integer?
+---    The scratch buffer that shows the old version of a deleted file, e.g. `sidecar://HEAD/lua/a.lua`.
+
+---@class sidecar.SearchLine
+---    A line of a changed file.
+---@field kind "line"
+---@field path string
+---    The path relative to the repository root.
+---@field status sidecar.FileStatus
+---    What happened to the file.
+---@field change sidecar.SearchChange
+---    What happened to the line.
+---@field text string
+---    The text of the line.
+---@field lnum integer
+---    The line that opening it puts the cursor on: the line itself, or for a removed line, the line that
+---    the inline diff draws it next to. The lines of a deleted file keep their numbers in `bufnr`.
+---@field old_lnum integer?
+---    The line number in the old version, for removed lines.
+---@field filename string?
+---    The absolute path. Nil for the lines of a deleted file.
+---@field bufnr integer?
+---    The scratch buffer of a deleted file.
+
+---@alias sidecar.SearchItem sidecar.SearchFile | sidecar.SearchLine
+
+---@class sidecar.SearchRequest
+---    What a search provider gets. The built-in providers get the same.
+---@field mode sidecar.SearchMode
+---    The mode to start in.
+---@field query string?
+---    The text to start with, e.g. from `:Sidecar search grep {text}`.
+---@field include sidecar.SearchInclude
+---    The lines grep mode starts with. A copy: changing it changes nothing else.
+---@field title string
+---    Names what is searched, e.g. `"Uncommitted changes"` or `"Changes since a1b2c3d"`.
+---@field root string
+---    The absolute repository root.
+---@field files fun(): sidecar.SearchFile[]
+---    The changed files, in checklist order.
+---@field lines fun(include: sidecar.SearchInclude?): sidecar.SearchLine[]
+---    The lines of the changed files in checklist order, each file's lines in the order the inline diff
+---    shows them. Defaults to `search.include`. Read on the first call.
+---@field find fun(text: string, query: string): integer?
+---    Where `query` starts in `text`, matched as plain text with `search.case`, or nil.
+---@field open fun(item: sidecar.SearchItem)
+---    Open an item in a normal window with its inline diff, and center the cursor line.
+
+---@class sidecar.ChangedLine
+---    An added or removed line in a `git diff`.
+---@field path string
+---    The path relative to the repository root.
+---@field side "added" | "removed"
+---@field text string
+---    The text without its `+` or `-`.
+---@field lnum integer
+---    The line in the new version, or for a removed line, the line the inline diff draws it next to.
+---    A deleted file only has removed lines, numbered as in the old version.
+---@field old_lnum integer?
+---    The line number in the old version, for removed lines.
+---@field below boolean?
+---    True when a removed line is drawn below `lnum`: the lines were removed after line `lnum`.
 
 ---@class sidecar.ConfigurationComment
 ---@field border (string | string[])?
