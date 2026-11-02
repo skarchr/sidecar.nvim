@@ -222,6 +222,9 @@ local _SUBCOMMANDS = {
         notes = function()
             require("sidecar").export("notes")
         end,
+        open = function()
+            require("sidecar").open_export()
+        end,
     }),
 }
 
@@ -356,6 +359,10 @@ end, { desc = "Sidecar: Show or hide every review comment." })
 vim.keymap.set("n", "<Plug>(SidecarExport)", function()
     require("sidecar").export()
 end, { desc = "Sidecar: Copy the summary and all comments for the agent." })
+
+vim.keymap.set("n", "<Plug>(SidecarExportOpen)", function()
+    require("sidecar").open_export()
+end, { desc = "Sidecar: Open the last export to read or edit it." })
 
 vim.keymap.set("n", "<Plug>(SidecarToggleComments)", function()
     require("sidecar").toggle_comments()

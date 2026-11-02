@@ -189,4 +189,48 @@ function M.export(lens)
     _export(resolved)
 end
 
+--- Open the last export, `<git-dir>/sidecar/review.md`, in the current window.
+---
+--- Editing the file changes only the file, not the register.
+function M.open()
+    local root, root_message = require("sidecar._core.git").root(vim.fn.getcwd())
+
+    if not root then
+        vim.notify("Sidecar: " .. (root_message or "Not inside a git repository."), vim.log.levels.ERROR)
+
+        return
+    end
+
+    local path, path_message = store.path(root, _FILE)
+
+    if not path then
+        vim.notify("Sidecar: " .. (path_message or "Could not find the git directory."), vim.log.levels.ERROR)
+
+        return
+    end
+
+    local stat = vim.uv.fs_lstat(path)
+
+    if not stat then
+        vim.notify(
+            string.format('Sidecar: There is no export in "%s" yet. Run :Sidecar export first.', path),
+            vim.log.levels.WARN
+        )
+
+        return
+    end
+
+    -- Saving the buffer would write to wherever a symlink points, e.g. outside the repository.
+    if stat.type ~= "file" then
+        vim.notify(
+            string.format('Sidecar: Could not open "%s": it is a %s, not a file.', path, stat.type),
+            vim.log.levels.ERROR
+        )
+
+        return
+    end
+
+    vim.cmd.edit(vim.fn.fnameescape(path))
+end
+
 return M

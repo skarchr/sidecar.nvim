@@ -1077,6 +1077,12 @@ COMMANDS                                                    *sidecar-commands*
     Comments and the summary are kept after exporting. Use
     |:Sidecar-comments-clear| to remove them.
 
+:Sidecar export open                                    *:Sidecar-export-open*
+    Open the last export, `<git-dir>/sidecar/review.md`, in the current
+    window to read or edit it. Saving it changes only the file, not the
+    register, and the next |:Sidecar-export| overwrites it. Warns when
+    nothing was exported yet.
+
 ==============================================================================
 MAPPINGS                                                    *sidecar-mappings*
 
@@ -1137,6 +1143,9 @@ sidecar defines these mappings but never binds them to keys. See
 
 <Plug>(SidecarExport)                                  *<Plug>(SidecarExport)*
     Normal mode. Same as |:Sidecar-export|.
+
+<Plug>(SidecarExportOpen)                          *<Plug>(SidecarExportOpen)*
+    Normal mode. Same as |:Sidecar-export-open|.
 
 ==============================================================================
 LUA API                                                          *sidecar-api*
@@ -1231,6 +1240,9 @@ sidecar.refresh_comments({bufnr})                *sidecar.refresh_comments()*
 
 sidecar.export({lens})                                     *sidecar.export()*
     Same as |:Sidecar-export|. {lens} is optional: `"review"` or `"notes"`.
+
+sidecar.open_export()                                  *sidecar.open_export()*
+    Same as |:Sidecar-export-open|.
 
 STATUSLINE                                                *sidecar-statusline*
 

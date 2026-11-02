@@ -199,4 +199,12 @@ function M.export(lens)
     require("sidecar._commands.export.runner").export(lens)
 end
 
+--- Open the last export, `<git-dir>/sidecar/review.md`, in the current window to read or edit it.
+---
+--- Editing the file changes only the file, not the register.
+function M.open_export()
+    _initialize()
+    require("sidecar._commands.export.runner").open()
+end
+
 return M

@@ -202,6 +202,7 @@ git config sidecar.renameThreshold 30
 | `:Sidecar comments toggle`           | `<Plug>(SidecarToggleComments)` | Show or hide comment boxes in all buffers; keep gutter signs.  |
 | `:Sidecar comments clear`            |                                 | Delete every comment and the summary (asks first).             |
 | `:Sidecar export [lens]`             | `<Plug>(SidecarExport)`         | Copy the summary and all comments as agent feedback or notes.  |
+| `:Sidecar export open`               | `<Plug>(SidecarExportOpen)`     | Open the last export to read or edit it.                       |
 
 The export has two lenses. During a review session (`:Sidecar review`), or when a summary is saved, it is feedback for
 the agent; otherwise it is your own notes on things to improve, headed `Notes on things to improve:`. Force one with
@@ -248,6 +249,7 @@ vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
 vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
 vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
 vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
+vim.keymap.set("n", "<leader>rE", "<Plug>(SidecarExportOpen)")
 vim.keymap.set("n", "<leader>rf", "<Plug>(SidecarSearchFiles)")
 vim.keymap.set("n", "<leader>r/", "<Plug>(SidecarSearchGrep)")
 vim.keymap.set({ "n", "x" }, "<leader>r*", "<Plug>(SidecarSearchWord)")

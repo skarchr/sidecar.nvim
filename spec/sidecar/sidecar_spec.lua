@@ -80,6 +80,7 @@ describe(":Sidecar", function()
         table.sort(comments)
         assert.same({ "clear", "toggle" }, comments)
         assert.same({ "notes" }, vim.fn.getcompletion("Sidecar export n", "cmdline"))
+        assert.same({ "open" }, vim.fn.getcompletion("Sidecar export o", "cmdline"))
     end)
 
     it("completes pick and the branches of the repository after review", function()
@@ -111,6 +112,7 @@ describe(":Sidecar", function()
             "SidecarToggleComments",
             "SidecarSummary",
             "SidecarExport",
+            "SidecarExportOpen",
         }) do
             assert.is_not.equal("", vim.fn.maparg(string.format("<Plug>(%s)", name), "n"), name)
         end

@@ -423,3 +423,116 @@ describe("export", function()
         assert.equal("", vim.fn.getreg("a"))
     end)
 end)
+
+describe("export open", function()
+    local root
+    local messages
+
+    before_each(function()
+        configuration.reset()
+        vim.g.sidecar_configuration = { export = { register = "a" } }
+        messages = repo.capture_notifications()
+        root = repo.create({ ["a.lua"] = { "return 1" } })
+    end)
+
+    after_each(function()
+        vim.notify = _ORIGINAL_NOTIFY
+        vim.g.sidecar_configuration = nil
+        repo.remove(root)
+    end)
+
+    it("opens the last export in the current window", function()
+        _add_summary({ "Ship it." })
+        require("sidecar").export()
+        local window = vim.api.nvim_get_current_win()
+
+        vim.cmd("Sidecar export open")
+
+        assert.equal(window, vim.api.nvim_get_current_win())
+        assert.equal(root .. "/.git/sidecar/review.md", vim.api.nvim_buf_get_name(0))
+        assert.same({ "Ship it." }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+    end)
+
+    it("saves edits to the export file", function()
+        _add_summary({ "Ship it." })
+        require("sidecar").export()
+
+        require("sidecar").open_export()
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Ship it now." })
+        vim.cmd.write()
+
+        assert.same({ "Ship it now." }, vim.fn.readfile(root .. "/.git/sidecar/review.md"))
+    end)
+
+    it("opens the export from the <Plug> mapping", function()
+        _add_summary({ "Ship it." })
+        require("sidecar").export()
+
+        vim.api.nvim_feedkeys(vim.keycode("<Plug>(SidecarExportOpen)"), "x", false)
+
+        assert.equal(root .. "/.git/sidecar/review.md", vim.api.nvim_buf_get_name(0))
+    end)
+
+    it("opens the export even when comments.json is invalid", function()
+        repo.write(root, ".git/sidecar/review.md", { "Old export." })
+        repo.write(root, ".git/sidecar/comments.json", { "not json" })
+
+        require("sidecar").open_export()
+
+        assert.same({ "Old export." }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+        assert.same({}, messages)
+    end)
+
+    it("warns when nothing was exported yet", function()
+        local bufnr = vim.api.nvim_get_current_buf()
+
+        require("sidecar").open_export()
+
+        assert.equal(bufnr, vim.api.nvim_get_current_buf())
+        assert.same({
+            {
+                message = string.format(
+                    'Sidecar: There is no export in "%s/.git/sidecar/review.md" yet. Run :Sidecar export first.',
+                    root
+                ),
+                level = vim.log.levels.WARN,
+            },
+        }, messages)
+    end)
+
+    it("does not open a symlink at review.md", function()
+        local outside = root .. "-outside.txt"
+        assert(vim.fn.writefile({ "keep" }, outside) == 0, "Could not write " .. outside)
+
+        finally(function()
+            vim.fn.delete(outside)
+        end)
+
+        vim.fn.mkdir(root .. "/.git/sidecar", "p")
+        assert(vim.uv.fs_symlink(outside, root .. "/.git/sidecar/review.md"))
+        local bufnr = vim.api.nvim_get_current_buf()
+
+        require("sidecar").open_export()
+
+        assert.equal(bufnr, vim.api.nvim_get_current_buf())
+        assert.equal(1, #messages)
+        assert.equal(vim.log.levels.ERROR, messages[1].level)
+        assert.matches('review.md": it is a link, not a file.', messages[1].message, 1, true)
+    end)
+
+    it("reports an error outside a git repository", function()
+        local outside = vim.fn.tempname()
+        vim.fn.mkdir(outside, "p")
+        vim.fn.chdir(outside)
+
+        finally(function()
+            vim.fn.chdir(root)
+            vim.fn.delete(outside, "rf")
+        end)
+
+        require("sidecar").open_export()
+
+        assert.equal(1, #messages)
+        assert.equal(vim.log.levels.ERROR, messages[1].level)
+    end)
+end)
