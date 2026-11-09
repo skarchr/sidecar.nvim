@@ -771,7 +771,7 @@ comment.summary_prompt ~
     When to ask for the overall review summary (|:Sidecar-comment-summary|):
 
     `"done"`    |:Sidecar-done| asks whether to write (or edit) it after the
-              review ends.
+              review ends. The answer defaults to "No".
     `"export"`  A `review` export (|:Sidecar-export|) first opens the summary
               editor, and exports when you save or cancel it.
     `"never"`   Never ask.

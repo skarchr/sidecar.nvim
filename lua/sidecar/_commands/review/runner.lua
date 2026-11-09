@@ -398,7 +398,8 @@ function M.done()
     end
 
     -- vim.ui.select instead of confirm(): pickers like snacks draw it with a proper cursor.
-    vim.ui.select({ "Yes", "No" }, {
+    -- "No" comes first so pickers preselect it: most reviews end without a summary.
+    vim.ui.select({ "No", "Yes" }, {
         prompt = summary and "Edit the review summary?" or "Write a review summary?",
     }, function(choice)
         if choice == "Yes" then

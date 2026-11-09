@@ -227,9 +227,9 @@ describe("review session", function()
         local question = nil
         ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
         vim.ui.select = function(items, options, on_choice)
-            assert.same({ "Yes", "No" }, items)
+            assert.same({ "No", "Yes" }, items)
             question = options.prompt
-            on_choice("Yes", 1)
+            on_choice("Yes", 2)
         end
         require("sidecar").review()
 
@@ -252,7 +252,7 @@ describe("review session", function()
     it("does not open the summary editor when the answer is No", function()
         ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
         vim.ui.select = function(_, _, on_choice)
-            on_choice("No", 2)
+            on_choice("No", 1)
         end
         require("sidecar").review()
 
