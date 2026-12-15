@@ -79,10 +79,21 @@ local _INITIALIZED = false
 
 --- Merge `data` over the defaults and store the result.
 ---
+--- Warns about invalid settings, so a typo is not silently ignored. `:checkhealth sidecar` reports the same.
+---
 ---@param data sidecar.Configuration? Partial settings from the user.
 function M.set_data(data)
     M.DATA = M.resolve_data(data)
     _INITIALIZED = true
+
+    local issues = require("sidecar.health").get_issues(M.DATA)
+
+    if not vim.tbl_isempty(issues) then
+        vim.notify(
+            "Sidecar: Invalid configuration. See :checkhealth sidecar.\n" .. table.concat(issues, "\n"),
+            vim.log.levels.WARN
+        )
+    end
 end
 
 --- Load `vim.g.sidecar_configuration` the first time the plugin is used.

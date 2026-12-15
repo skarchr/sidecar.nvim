@@ -90,7 +90,9 @@ Or call `require("sidecar").setup()` at any time:
 >lua
     require("sidecar").setup({ export = { register = "a" } })
 <
-Run `:checkhealth sidecar` to validate your settings.
+Invalid settings are reported with a warning when `setup()` is called, or
+when `vim.g.sidecar_configuration` is first read. Run `:checkhealth sidecar`
+to see them again.
 
 Every option with its default:
 >lua

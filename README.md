@@ -38,8 +38,8 @@ No `setup()` call is needed, and the plugin loads itself lazily.
 
 sidecar works without configuration. To change a setting, set `vim.g.sidecar_configuration` before the plugin is
 used, or call `require("sidecar").setup()` at any time. Both take the same table, and missing keys keep their
-defaults. Run `:checkhealth sidecar` to validate your settings, and see `:help sidecar-configuration` for details on
-each option.
+defaults. Invalid settings are reported with a warning when they are read, and again by `:checkhealth sidecar`. See
+`:help sidecar-configuration` for details on each option.
 
 <details><summary>Default Options</summary>
 

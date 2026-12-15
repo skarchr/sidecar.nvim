@@ -130,6 +130,50 @@ describe("inline diff", function()
         assert.same({ "    indented" }, _get_decorations(0)[2].deleted)
     end)
 
+    it("pads the deleted lines of every hunk past the widest line, measuring the buffer once", function()
+        local old_lines, new_lines = {}, {}
+
+        for index = 1, 200 do
+            table.insert(old_lines, "line " .. index)
+
+            -- Delete every 10th line: 20 hunks, each with one deleted line.
+            if index % 10 ~= 0 then
+                table.insert(new_lines, "line " .. index)
+            end
+        end
+
+        new_lines[1] = string.rep("x", 50)
+        local bufnr = vim.api.nvim_create_buf(false, true)
+        vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, new_lines)
+        local hunks = diff.compute_hunks(old_lines, new_lines)
+        local original_width = vim.fn.strdisplaywidth
+        local calls = 0
+
+        vim.fn.strdisplaywidth = function(...)
+            calls = calls + 1
+
+            return original_width(...)
+        end
+
+        local ok, message = pcall(diff.render, bufnr, hunks, old_lines)
+        vim.fn.strdisplaywidth = original_width
+        assert(ok, message)
+
+        -- Once per buffer line, and once per deleted line. Measuring the buffer for each hunk would be 20 times more.
+        assert.is_true(calls <= #new_lines + 20 + 1, "strdisplaywidth was called " .. calls .. " times")
+
+        local widths = {}
+
+        for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bufnr, diff.NAMESPACE, 0, -1, { details = true })) do
+            for _, line in ipairs(mark[4].virt_lines or {}) do
+                widths[vim.fn.strdisplaywidth(line[1][1])] = true
+            end
+        end
+
+        assert.same({ [50 + vim.o.columns] = true }, widths)
+        vim.api.nvim_buf_delete(bufnr, { force = true })
+    end)
+
     it("scrolls deleted lines horizontally with the text", function()
         open_with({ "a", string.rep("x", 300), "c" })
         vim.wo.wrap = false

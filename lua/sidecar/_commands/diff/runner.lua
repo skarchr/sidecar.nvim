@@ -62,15 +62,14 @@ end
 
 --- Turn deleted lines into virtual lines that fill the width of the editor.
 ---
---- The lines are padded past the widest line of the buffer, so they stay filled when the window
---- is scrolled horizontally.
+--- The lines are padded to `width`, past the widest line of the buffer, so they stay filled when the
+--- window is scrolled horizontally.
 ---
----@param bufnr integer The buffer, for its 'tabstop' and its widest line.
 ---@param lines string[] The deleted lines.
+---@param tab string The text that replaces a tab, for the buffer's 'tabstop'.
+---@param width integer The display width to pad every line to.
 ---@return table[] # The value for the `virt_lines` extmark option.
-local function _to_virtual_lines(bufnr, lines)
-    local tab = string.rep(" ", vim.bo[bufnr].tabstop)
-    local width = _get_widest_line_width(bufnr, tab) + vim.o.columns
+local function _to_virtual_lines(lines, tab, width)
     local virtual_lines = {}
 
     for _, line in ipairs(lines) do
@@ -91,6 +90,11 @@ function M.render(bufnr, hunks, old_lines)
     vim.api.nvim_buf_clear_namespace(bufnr, M.NAMESPACE, 0, -1)
 
     local line_count = vim.api.nvim_buf_line_count(bufnr)
+    local tab = string.rep(" ", vim.bo[bufnr].tabstop)
+    -- Measured once, when the first hunk with deleted lines needs it: measuring for every hunk is
+    -- slow in a long file with many hunks.
+    ---@type integer?
+    local width = nil
 
     for _, hunk in ipairs(hunks) do
         local start_old, count_old, start_new, count_new = unpack(hunk)
@@ -104,9 +108,10 @@ function M.render(bufnr, hunks, old_lines)
             local row = math.max(start_new - 1, 0)
             -- A pure deletion reports the line *after which* lines were removed.
             local above = count_new > 0 or start_new == 0
+            width = width or _get_widest_line_width(bufnr, tab) + vim.o.columns
 
             vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, math.min(row, line_count - 1), 0, {
-                virt_lines = _to_virtual_lines(bufnr, deleted),
+                virt_lines = _to_virtual_lines(deleted, tab, width),
                 virt_lines_above = above,
                 virt_lines_overflow = _VIRTUAL_LINES_OVERFLOW,
             })

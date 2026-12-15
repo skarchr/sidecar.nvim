@@ -40,6 +40,54 @@ describe("configuration", function()
 
         assert.equal("b", configuration.DATA.export.register)
     end)
+
+    describe("warnings", function()
+        local original_notify = vim.notify
+        local messages
+
+        before_each(function()
+            messages = require("helpers.repo").capture_notifications()
+        end)
+
+        after_each(function()
+            vim.notify = original_notify
+        end)
+
+        it("warns about invalid settings passed to setup()", function()
+            require("sidecar").setup({ checklist = { provider = "fzf" } })
+
+            assert.same({
+                {
+                    message = "Sidecar: Invalid configuration. See :checkhealth sidecar.\n"
+                        .. 'checklist.provider: expected "sidebar", "quickfix", "trouble", or "snacks", got "fzf".',
+                    level = vim.log.levels.WARN,
+                },
+            }, messages)
+        end)
+
+        it("warns about invalid settings in vim.g.sidecar_configuration when they are first read", function()
+            vim.g.sidecar_configuration = { export = { register = "ab" }, diff = { debounce_ms = -1 } }
+
+            configuration.initialize_data_if_needed()
+
+            assert.same({
+                {
+                    message = "Sidecar: Invalid configuration. See :checkhealth sidecar.\n"
+                        .. "diff.debounce_ms: expected an integer >= 0, got -1.\n"
+                        .. 'export.register: expected a register name, like "+" or "a", got "ab".',
+                    level = vim.log.levels.WARN,
+                },
+            }, messages)
+        end)
+
+        it("stays quiet about valid settings", function()
+            require("sidecar").setup({ checklist = { provider = "quickfix" } })
+            configuration.reset()
+            configuration.initialize_data_if_needed()
+
+            assert.same({}, messages)
+        end)
+    end)
 end)
 
 describe("health", function()
@@ -69,6 +117,13 @@ describe("health", function()
         assert.same(
             { 'checklist.snacks: expected a table of snacks picker options, got "ivy".' },
             get_issues({ checklist = { snacks = "ivy" } })
+        )
+    end)
+
+    it("reports sections that are not tables, without checking inside them", function()
+        assert.same(
+            { 'checklist: expected a table, got "sidebar".', "export: expected a table, got false." },
+            get_issues({ checklist = "sidebar", export = false })
         )
     end)
 

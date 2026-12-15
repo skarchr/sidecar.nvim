@@ -120,3 +120,41 @@ describe(":Sidecar", function()
         assert.is_not.equal("", vim.fn.maparg("<Plug>(SidecarComment)", "x"))
     end)
 end)
+
+describe("plugin/sidecar.lua", function()
+    local original_has = vim.fn.has
+    local messages
+
+    before_each(function()
+        messages = repo.capture_notifications()
+    end)
+
+    after_each(function()
+        vim.fn.has = original_has
+        vim.notify = _ORIGINAL_NOTIFY
+
+        -- Load the plugin again, as it was before the spec.
+        vim.g.loaded_sidecar = nil
+        vim.cmd.runtime("plugin/sidecar.lua")
+    end)
+
+    it("turns itself off with an error on Neovim older than 0.10", function()
+        ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
+        vim.fn.has = function(feature)
+            if feature == "nvim-0.10" then
+                return 0
+            end
+
+            return original_has(feature)
+        end
+        vim.api.nvim_del_user_command("Sidecar")
+        vim.g.loaded_sidecar = nil
+
+        vim.cmd.runtime("plugin/sidecar.lua")
+
+        assert.same({
+            { message = "sidecar.nvim needs Neovim 0.10 or newer. It is turned off.", level = vim.log.levels.ERROR },
+        }, messages)
+        assert.equal(0, vim.fn.exists(":Sidecar"))
+    end)
+end)

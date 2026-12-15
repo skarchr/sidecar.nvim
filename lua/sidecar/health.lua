@@ -91,6 +91,17 @@ function M.get_issues(data)
         end
     end
 
+    -- The checks below read into every section, so stop at a section that is not a table.
+    for _, section in ipairs({ "checklist", "diff", "search", "comment", "export" }) do
+        if type(data[section]) ~= "table" then
+            add(section, data[section], "a table")
+        end
+    end
+
+    if not vim.tbl_isempty(issues) then
+        return issues
+    end
+
     local provider = data.checklist.provider
 
     if not _PROVIDERS[provider] then
@@ -140,60 +151,55 @@ function M.get_issues(data)
     end
 
     local search = data.search
+    local search_provider = search.provider
 
-    if type(search) ~= "table" then
-        add("search", search, "a table")
+    if
+        search_provider ~= nil
+        and search_provider ~= "sidebar"
+        and search_provider ~= "quickfix"
+        and search_provider ~= "snacks"
+        and type(search_provider) ~= "function"
+    then
+        add("search.provider", search_provider, 'nil, "sidebar", "quickfix", "snacks", or a function')
+    end
+
+    if search.mode ~= "files" and search.mode ~= "grep" then
+        add("search.mode", search.mode, '"files" or "grep"')
+    end
+
+    local include = search.include
+
+    if type(include) ~= "table" then
+        add("search.include", include, "a table with added, removed, and unchanged booleans")
     else
-        local search_provider = search.provider
-
-        if
-            search_provider ~= nil
-            and search_provider ~= "sidebar"
-            and search_provider ~= "quickfix"
-            and search_provider ~= "snacks"
-            and type(search_provider) ~= "function"
-        then
-            add("search.provider", search_provider, 'nil, "sidebar", "quickfix", "snacks", or a function')
-        end
-
-        if search.mode ~= "files" and search.mode ~= "grep" then
-            add("search.mode", search.mode, '"files" or "grep"')
-        end
-
-        local include = search.include
-
-        if type(include) ~= "table" then
-            add("search.include", include, "a table with added, removed, and unchanged booleans")
-        else
-            for name, value in pairs(include) do
-                if not vim.list_contains(_SEARCH_CHANGES, name) then
-                    add("search.include", name, "one of " .. table.concat(_SEARCH_CHANGES, ", "))
-                elseif type(value) ~= "boolean" then
-                    add("search.include." .. name, value, "a boolean")
-                end
-            end
-
-            if include.added ~= true and include.removed ~= true and include.unchanged ~= true then
-                table.insert(
-                    issues,
-                    "search.include: expected at least one of added, removed, and unchanged to be true."
-                )
+        for name, value in pairs(include) do
+            if not vim.list_contains(_SEARCH_CHANGES, name) then
+                add("search.include", name, "one of " .. table.concat(_SEARCH_CHANGES, ", "))
+            elseif type(value) ~= "boolean" then
+                add("search.include." .. name, value, "a boolean")
             end
         end
 
-        if not vim.list_contains({ "smart", "ignore", "match" }, search.case) then
-            add("search.case", search.case, '"smart", "ignore", or "match"')
+        if include.added ~= true and include.removed ~= true and include.unchanged ~= true then
+            table.insert(
+                issues,
+                "search.include: expected at least one of added, removed, and unchanged to be true."
+            )
         end
+    end
 
-        if type(search.snacks) ~= "table" then
-            add("search.snacks", search.snacks, "a table of snacks picker options")
-        end
+    if not vim.list_contains({ "smart", "ignore", "match" }, search.case) then
+        add("search.case", search.case, '"smart", "ignore", or "match"')
+    end
 
-        if type(search.sidebar) ~= "table" then
-            add("search.sidebar", search.sidebar, "a table")
-        else
-            check_keys("search.sidebar.keys", search.sidebar.keys, _SEARCH_KEYS)
-        end
+    if type(search.snacks) ~= "table" then
+        add("search.snacks", search.snacks, "a table of snacks picker options")
+    end
+
+    if type(search.sidebar) ~= "table" then
+        add("search.sidebar", search.sidebar, "a table")
+    else
+        check_keys("search.sidebar.keys", search.sidebar.keys, _SEARCH_KEYS)
     end
 
     local border = data.comment.border

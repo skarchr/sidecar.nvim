@@ -15,7 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        neovim: [stable, nightly]
+        # v0.10.4: the oldest version sidecar supports, which takes its own code paths.
+        neovim: [v0.10.4, stable, nightly]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
