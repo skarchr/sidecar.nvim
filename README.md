@@ -13,6 +13,8 @@ Review an AI agent's changes without leaving Neovim.
   sign column. Rate them `major` (red border), `minor` (yellow), or `nit` (the default), and group them by severity in
   the sidebar. Export them all as one block to paste into the agent. Mark a comment `private` to keep it as a reminder
   for yourself: it is never exported.
+- **Branch review**: compare with any commit instead of `HEAD`, e.g. `:Sidecar review main` to review a whole feature
+  branch, committed or not.
 
 Changes are compared to `HEAD` (staged, unstaged and untracked). Review data is stored in the repository's git
 directory, so it never shows up in `git status` and every worktree has its own.
@@ -21,8 +23,13 @@ directory, so it never shows up in `git status` and every worktree has its own.
 
 - Neovim 0.10+
 - `git`
-- Optional: [mini.icons](https://github.com/echasnovski/mini.icons) or
-  [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) for file icons in the sidebar
+- Optional:
+  - [mini.icons](https://github.com/echasnovski/mini.icons) or
+    [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) for file icons in the sidebar
+  - [trouble.nvim](https://github.com/folke/trouble.nvim) or [snacks.nvim](https://github.com/folke/snacks.nvim) to
+    show the checklist there instead of the sidebar
+  - [gitsigns.nvim](https://github.com/lewis6991/gitsigns.nvim) (recommended) to stage changes hunk by hunk as you
+    review them. sidecar works without it.
 
 ## Installation
 
@@ -32,7 +39,26 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 { "skarchr/sidecar.nvim" }
 ```
 
-No `setup()` call is needed, and the plugin loads itself lazily.
+With `vim.pack` (Neovim 0.12+):
+
+```lua
+vim.pack.add({ "https://github.com/skarchr/sidecar.nvim" })
+```
+
+No `setup()` call is needed, and the plugin loads itself lazily. Run `:checkhealth sidecar` to check the install, and
+see `:help sidecar` for the full manual.
+
+## Quick start
+
+1. Let your agent make its changes, then run `:Sidecar review`. The checklist opens in a sidebar, and the first
+   changed file opens with its inline diff.
+2. Run `:Sidecar next` when you are done with a file: it marks the file reviewed and opens the next one. `:Sidecar skip`
+   opens the next one and leaves the current file for later.
+3. Run `:Sidecar comment` on a line or a visual selection to leave a note on it.
+4. Run `:Sidecar done` to end the review. It offers to write an overall summary.
+5. Run `:Sidecar export` and paste the comments into the agent.
+
+Bind the commands you use often to keys: see [Keymaps](#keymaps).
 
 ## Configuration
 
@@ -248,6 +274,7 @@ vim.keymap.set({ "n", "x" }, "<leader>rc", "<Plug>(SidecarComment)")
 vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
 vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
 vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
+vim.keymap.set("n", "<leader>rt", "<Plug>(SidecarToggleComments)")
 vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
 vim.keymap.set("n", "<leader>rE", "<Plug>(SidecarExportOpen)")
 vim.keymap.set("n", "<leader>rf", "<Plug>(SidecarSearchFiles)")
@@ -269,10 +296,13 @@ removed line points at the line that the inline diff draws it next to. `:Sidecar
 path. Both search the running review, or the uncommitted changes without one.
 
 By default, search runs in the sidebar as you type, in an input box over its top like the snacks explorer. Press `/` in
-the sidebar to start. The matching lines show under their files, each starting with `+`, `-`, or `=`. `<C-g>` switches
-between files and grep and keeps the typed text, `<A-a>`, `<A-r>`, and `<A-u>` show or hide added, removed, and
-unchanged lines, `<CR>` opens the match under the sidebar cursor, `<Esc>` moves to the sidebar, and `q` there (or
-`<C-c>` in the input) goes back to the checklist. See `:help sidecar-search-sidebar`.
+the sidebar to start. The matching lines show under their files, each starting with `+`, `-`, or `=`.
+
+These keys work while the input box has the focus, in insert and normal mode: `<C-g>` switches between files and grep
+and keeps the typed text, `<A-a>`, `<A-r>`, and `<A-u>` show or hide added, removed, and unchanged lines, `<CR>` opens
+the match under the sidebar cursor, and `<Esc>` moves to the sidebar. In the sidebar, the checklist keys work instead:
+press `/` to go back to the input (to switch modes, for example), or `q` to go back to the checklist (`<C-c>` does the
+same from the input). See `:help sidecar-search-sidebar`.
 
 With `checklist.provider = "quickfix"` or `"trouble"`, the matches open in the quickfix list, each starting with `+`,
 `-`, or `=`.
@@ -336,14 +366,31 @@ your statusline can show that you are in review mode. For example, a lualine com
 
 ## Development
 
+Install the tools once:
+
 ```sh
-luarocks --lua-version 5.1 install busted     # once
-luarocks --lua-version 5.1 install luacheck   # once
-make test                 # run unit tests
-make luacheck             # lint
-make stylua               # format
-make llscheck             # type check (needs llscheck + lua-language-server)
+luarocks --lua-version 5.1 install busted
+luarocks --lua-version 5.1 install luacheck
+luarocks --lua-version 5.1 install llscheck   # also needs lua-language-server on your PATH
 ```
+
+and [stylua](https://github.com/JohnnyMorganz/StyLua) 2.5.2, the version CI uses, so both format alike.
+
+Then, in each new shell, let busted find its modules and the tools luarocks installed in `~/.luarocks/bin`:
+
+```sh
+eval "$(luarocks --lua-version 5.1 path)"
+```
+
+```sh
+make test           # unit tests, run inside Neovim (takes a few minutes)
+make luacheck       # lint
+make check-stylua   # check formatting (`make stylua` fixes it)
+make llscheck       # type check
+```
+
+CI runs the tests on Neovim 0.10, stable and nightly. [AGENTS.md](AGENTS.md) describes the project's conventions, for
+people and coding agents alike.
 
 ## Layout
 

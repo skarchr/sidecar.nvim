@@ -36,7 +36,9 @@ Changes are compared to HEAD (staged, unstaged, and untracked work), or to
 any commit you pick, e.g. to review a whole branch against `main` (see
 |:Sidecar-review|).
 
-sidecar needs Neovim 0.10 or newer and `git`. gitsigns.nvim is not needed.
+sidecar needs Neovim 0.10 or newer and `git`. gitsigns.nvim is optional but
+recommended: it stages changes hunk by hunk as you review them (see
+|sidecar-config-checklist.stage_reviewed|). sidecar works without it.
 
 ==============================================================================
 WORKFLOW                                                    *sidecar-workflow*
@@ -68,7 +70,9 @@ A suggested set of mappings (sidecar never creates mappings for you):
     vim.keymap.set("n", "<leader>rx", "<Plug>(SidecarCommentDelete)")
     vim.keymap.set("n", "<leader>rs", "<Plug>(SidecarSummary)")
     vim.keymap.set("n", "<leader>rC", "<Plug>(SidecarComments)")
+    vim.keymap.set("n", "<leader>rt", "<Plug>(SidecarToggleComments)")
     vim.keymap.set("n", "<leader>re", "<Plug>(SidecarExport)")
+    vim.keymap.set("n", "<leader>rE", "<Plug>(SidecarExportOpen)")
     vim.keymap.set("n", "<leader>rf", "<Plug>(SidecarSearchFiles)")
     vim.keymap.set("n", "<leader>r/", "<Plug>(SidecarSearchGrep)")
     vim.keymap.set({ "n", "x" }, "<leader>r*", "<Plug>(SidecarSearchWord)")

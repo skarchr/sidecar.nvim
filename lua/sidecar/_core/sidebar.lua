@@ -376,7 +376,12 @@ local function _move_cursor(window, count)
     local last = vim.api.nvim_buf_line_count(_BUFNR)
     local size = last - _FIRST_LINE + 1
     local line = vim.api.nvim_win_get_cursor(window)[1]
-    vim.api.nvim_win_set_cursor(window, { _FIRST_LINE + (line - _FIRST_LINE + count) % size, 0 })
+
+    -- Moved from the window over the sidebar, Neovim 0.10 scrolls with that window's 'scrolloff'.
+    -- Inside the sidebar window it uses the sidebar's, which keeps the cursor below the header.
+    vim.api.nvim_win_call(window, function()
+        vim.api.nvim_win_set_cursor(window, { _FIRST_LINE + (line - _FIRST_LINE + count) % size, 0 })
+    end)
 end
 
 --- Get the entry on the cursor line of a window that shows the sidebar.

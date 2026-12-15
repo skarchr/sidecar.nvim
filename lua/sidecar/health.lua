@@ -181,10 +181,7 @@ function M.get_issues(data)
         end
 
         if include.added ~= true and include.removed ~= true and include.unchanged ~= true then
-            table.insert(
-                issues,
-                "search.include: expected at least one of added, removed, and unchanged to be true."
-            )
+            table.insert(issues, "search.include: expected at least one of added, removed, and unchanged to be true.")
         end
     end
 
