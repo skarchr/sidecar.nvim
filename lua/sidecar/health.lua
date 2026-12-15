@@ -256,10 +256,10 @@ end
 function M.check()
     vim.health.start("sidecar environment")
 
-    if vim.fn.has("nvim-0.10") == 1 then
-        vim.health.ok("Neovim 0.10 or newer.")
+    if vim.fn.has("nvim-0.11") == 1 then
+        vim.health.ok("Neovim 0.11 or newer.")
     else
-        vim.health.error("sidecar needs Neovim 0.10 or newer.")
+        vim.health.error("sidecar needs Neovim 0.11 or newer.")
     end
 
     if vim.fn.executable("git") == 1 then

@@ -9,13 +9,9 @@ local M = {}
 
 M.NAMESPACE = vim.api.nvim_create_namespace("sidecar_diff")
 
---- `vim.diff` was renamed to `vim.text.diff` in Neovim 0.11.
----@diagnostic disable-next-line: deprecated Kept for Neovim 0.10.
-local _diff = vim.text and vim.text.diff or vim.diff
-
---- Scroll deleted lines horizontally along with the text. Neovim 0.10 has no `virt_lines_overflow`
---- and always keeps virtual lines in place.
-local _VIRTUAL_LINES_OVERFLOW = vim.fn.has("nvim-0.11") == 1 and "scroll" or nil
+--- `vim.diff` was renamed to `vim.text.diff` in Neovim 0.12.
+---@diagnostic disable-next-line: deprecated Kept for Neovim 0.11.
+local _diff = vim.text.diff or vim.diff
 
 ---@class sidecar._DiffState
 ---@field root string The repository root.
@@ -113,7 +109,7 @@ function M.render(bufnr, hunks, old_lines)
             vim.api.nvim_buf_set_extmark(bufnr, M.NAMESPACE, math.min(row, line_count - 1), 0, {
                 virt_lines = _to_virtual_lines(deleted, tab, width),
                 virt_lines_above = above,
-                virt_lines_overflow = _VIRTUAL_LINES_OVERFLOW,
+                virt_lines_overflow = "scroll",
             })
         end
     end

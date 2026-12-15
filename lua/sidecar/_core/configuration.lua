@@ -112,7 +112,7 @@ end
 function M.resolve_data(data)
     local resolved = vim.tbl_deep_extend("force", M.DEFAULTS, data or {})
 
-    -- A list of keys replaces the default list. Neovim 0.10 would merge the two lists by index.
+    -- A list of keys replaces the default list. vim.tbl_deep_extend can merge the two lists by index.
     for _, section in ipairs({ "checklist", "search" }) do
         local keys = vim.tbl_get(data or {}, section, "sidebar", "keys")
         local resolved_keys = vim.tbl_get(resolved, section, "sidebar", "keys")

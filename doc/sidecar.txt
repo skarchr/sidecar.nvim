@@ -36,7 +36,7 @@ Changes are compared to HEAD (staged, unstaged, and untracked work), or to
 any commit you pick, e.g. to review a whole branch against `main` (see
 |:Sidecar-review|).
 
-sidecar needs Neovim 0.10 or newer and `git`. gitsigns.nvim is optional but
+sidecar needs Neovim 0.11 or newer and `git`. gitsigns.nvim is optional but
 recommended: it stages changes hunk by hunk as you review them (see
 |sidecar-config-checklist.stage_reviewed|). sidecar works without it.
 

@@ -9,8 +9,8 @@ end
 vim.g.loaded_sidecar = true
 
 -- Older versions lack APIs used below, e.g. `vim.uv`, and would fail on every file opened.
-if vim.fn.has("nvim-0.10") == 0 then
-    vim.notify("sidecar.nvim needs Neovim 0.10 or newer. It is turned off.", vim.log.levels.ERROR)
+if vim.fn.has("nvim-0.11") == 0 then
+    vim.notify("sidecar.nvim needs Neovim 0.11 or newer. It is turned off.", vim.log.levels.ERROR)
 
     return
 end

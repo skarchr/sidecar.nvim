@@ -21,7 +21,7 @@ directory, so it never shows up in `git status` and every worktree has its own.
 
 ## Requirements
 
-- Neovim 0.10+
+- Neovim 0.11+
 - `git`
 - Optional:
   - [mini.icons](https://github.com/echasnovski/mini.icons) or
@@ -389,7 +389,7 @@ make check-stylua   # check formatting (`make stylua` fixes it)
 make llscheck       # type check
 ```
 
-CI runs the tests on Neovim 0.10, stable and nightly. [AGENTS.md](AGENTS.md) describes the project's conventions, for
+CI runs the tests on Neovim 0.11, stable and nightly. [AGENTS.md](AGENTS.md) describes the project's conventions, for
 people and coding agents alike.
 
 ## Layout

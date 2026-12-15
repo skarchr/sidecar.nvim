@@ -175,11 +175,6 @@ describe("inline diff", function()
     end)
 
     it("scrolls deleted lines horizontally with the text", function()
-        if vim.fn.has("nvim-0.11") == 0 then
-            pending("Neovim 0.10 has no virt_lines_overflow, so deleted lines cannot scroll")
-            return
-        end
-
         open_with({ "a", string.rep("x", 300), "c" })
         vim.wo.wrap = false
         vim.api.nvim_win_set_cursor(0, { 2, 0 })

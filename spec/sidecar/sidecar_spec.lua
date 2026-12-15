@@ -138,10 +138,10 @@ describe("plugin/sidecar.lua", function()
         vim.cmd.runtime("plugin/sidecar.lua")
     end)
 
-    it("turns itself off with an error on Neovim older than 0.10", function()
+    it("turns itself off with an error on Neovim older than 0.11", function()
         ---@diagnostic disable-next-line: duplicate-set-field Restored in after_each.
         vim.fn.has = function(feature)
-            if feature == "nvim-0.10" then
+            if feature == "nvim-0.11" then
                 return 0
             end
 
@@ -153,7 +153,7 @@ describe("plugin/sidecar.lua", function()
         vim.cmd.runtime("plugin/sidecar.lua")
 
         assert.same({
-            { message = "sidecar.nvim needs Neovim 0.10 or newer. It is turned off.", level = vim.log.levels.ERROR },
+            { message = "sidecar.nvim needs Neovim 0.11 or newer. It is turned off.", level = vim.log.levels.ERROR },
         }, messages)
         assert.equal(0, vim.fn.exists(":Sidecar"))
     end)
