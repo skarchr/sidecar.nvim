@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs these jobs before it publishes a release.
+  workflow_call:
 
 # Every job only reads the repository. Third-party actions get no write access.
 permissions:

@@ -146,3 +146,13 @@ To add a subcommand `foo`:
   (executables, optional plugins, minimum Neovim version) with `vim.health.error` or
   `vim.health.warn`.
 - Keep health checks side-effect free and fast.
+
+## Releasing
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`. It runs the tests and lint, then publishes a GitHub release
+whose notes are that version's section of `CHANGELOG.md`. The workflow fails if that section is missing.
+
+1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, add an empty `## [Unreleased]` above
+   it, and update the link references at the bottom.
+1. Commit that change on `main` and push it.
+1. Tag that commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
