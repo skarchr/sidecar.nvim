@@ -8,7 +8,7 @@ writes.
 
 ## [Unreleased]
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-19
 
 First public release. Requires Neovim 0.11+ and `git`.
 
