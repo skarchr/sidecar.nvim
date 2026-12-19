@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in sidecar.nvim does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Include any error messages.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence of commands and changes that shows the problem.
+      placeholder: |
+        1. Change a file in a git repository.
+        2. Run :Sidecar review.
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: nvim --version
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: health
+    attributes:
+      label: ":checkhealth sidecar"
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Your sidecar settings (setup() or vim.g.sidecar_configuration), if you changed any.
+      render: lua
