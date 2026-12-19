@@ -2,6 +2,9 @@
 
 Review an AI agent's changes without leaving Neovim.
 
+![A review in progress: the checklist of changed files in the sidebar on the right, the inline diff of the current
+file, a saved comment drawn under the code, and the editor of a new comment.](docs/screenshots/sidebar.png)
+
 - **Checklist**: every changed, added, deleted, renamed and untracked file in a sidebar (or the quickfix list,
   [trouble.nvim](https://github.com/folke/trouble.nvim), or the [snacks.nvim](https://github.com/folke/snacks.nvim)
   picker). Reviewed files stay checked until their content changes.
@@ -406,6 +409,24 @@ doc/sidecar.txt                 -- :help sidecar
 agents/skills/sidecar-comments/ -- agent skill that writes review comments
 ```
 
+## Privacy
+
+sidecar runs only local `git` commands and never contacts a network service. It has no telemetry. Review data stays
+in the repository's git directory (see `:help sidecar-storage`). `:Sidecar export` copies your comments, and with
+`export.include_snippet` the commented code, to the `+` register, which is usually the system clipboard.
+
+## How it was built
+
+sidecar.nvim is developed with the help of AI coding agents, mainly [Claude Code](https://claude.com/claude-code). The
+maintainer directs the design and decides what is merged, and every change is checked by the test suite and linters in
+CI. The screenshot above shows sidecar reviewing one of its own changes.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Please include `nvim --version` and the output of `:checkhealth sidecar` in
+bug reports. See [Development](#development) for how to run the checks, and [AGENTS.md](AGENTS.md) for the project's
+conventions.
+
 ## Credits
 
 This project started from [nvim-best-practices-plugin-template](https://github.com/ColinKennedy/nvim-best-practices-plugin-template)
@@ -413,4 +434,9 @@ This project started from [nvim-best-practices-plugin-template](https://github.c
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+sidecar.nvim is licensed under the [MIT License](LICENSE).
+
+sidecar.nvim is provided "as is", without warranty of any kind, and you use it at your own risk. It never edits the
+files you review, but it writes its review data to `<git-dir>/sidecar/`, and with `checklist.stage_reviewed` it stages
+and unstages files in the git index. Commit or stash work you care about before a review. See the license for the full
+terms.

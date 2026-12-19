@@ -90,8 +90,9 @@ To add a subcommand `foo`:
 - Only `lua/sidecar/init.lua` is public. Keep it small and stable.
 - Commands and `<Plug>` mappings call the public API; they must not reach into private modules.
 - Treat any change to the public API, commands, mappings, or configuration keys as a
-  potential breaking change. Follow [Semantic Versioning](https://semver.org/) and note it in
-  the changelog when one exists.
+  potential breaking change. Follow [Semantic Versioning](https://semver.org/).
+- Note every user-visible change under `## [Unreleased]` in `CHANGELOG.md`, and mark breaking
+  changes as such.
 
 ## Agent skill
 
